@@ -34,6 +34,22 @@ add_test(
 set_tests_properties(toy_moe_pipeline PROPERTIES TIMEOUT 60)
 
 add_test(
+  NAME qwen_routing_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/python/moe/test_qwen_routing.py"
+)
+add_test(
+  NAME qwen_model_bytes_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/python/moe/test_qwen_model_bytes.py"
+)
+add_test(
+  NAME qwen_routing_inspection
+  COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/python/moe/test_qwen_inspection.py"
+)
+
+add_test(
   NAME trace_locality_analyzer
   COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/python/test_trace_analysis.py"

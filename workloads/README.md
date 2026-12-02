@@ -12,6 +12,9 @@ a trace is a list of accesses, and the simulator decides what they cost.
 | `synthetic/generate.py` | Deterministic sequential, random, strided and hotspot traces with explicit read/write mixes and semantic labels |
 | `moe/toy/generate_toy_moe_trace.py` | Deterministic expert routing, fixed expert addresses and trace validation |
 | `moe/toy/toy_moe_experiment.py` | Archive a validated MoE trace and replay identical inputs under reference placements |
+| `moe/qwen/routing.py` | Parse and validate the real Qwen request JSON without modifying input; preserve source locations |
+| `moe/qwen/model_bytes.py` | Audit FP8 expert matrices and FP32 scale storage against pinned config/index/header snapshots |
+| `moe/qwen/inspect_routing.py` | Export routing CSV, expert counts, source metadata and byte accounting; no memory simulation |
 | `trace_analysis.py` | Spans, locality, reuse distance and size distributions of any trace, including TiB-scale span traces counted by interval |
 | `quality.py` | Fail-closed qualification of a trace against declared footprint, span-inflation, reuse and working-set expectations |
 
@@ -52,3 +55,28 @@ routing tables belong under `data/moe/processed/`. Dataset contents are ignored
 by Git; only directory placeholders are tracked. Parsers must treat raw samples
 as inputs and write their results separately. Generated memory traces,
 simulation results and plots belong under `out/`.
+
+Inspect the locally downloaded Qwen request using official metadata snapshots:
+
+```bash
+python3 workloads/moe/qwen/inspect_routing.py \
+  --input data/moe/raw/0.json \
+  --model-metadata data/moe/raw/qwen3_235b_fp8_metadata \
+  --out data/moe/processed/qwen3_abstract_algebra_0
+```
+
+The metadata directory contains `config.json`, `model.safetensors.index.json`,
+`first_shard.header.json`, `source.json` and `header_source.json`. The source
+manifests record immutable model URLs, SHA-256, byte sizes and the shard-header
+byte range; no model weight payload is needed. Inspection checks their hashes
+before use and refuses existing output directories. Output includes `routing.csv`,
+`expert_counts.csv`, `routing_metadata.json` and `model_bytes.json`.
+
+The parser identifies the first entry as prefill and subsequent entries as
+decode according to the dataset card. It preserves the expert selection order
+without treating it as GPU load order. Every JSON layer must match the all-MoE
+model configuration; null/missing layers and duplicate keys fail explicitly.
+FP8 expert tensors and FP32 scales are checked in the sampled shard header;
+shapes of uninspected shards are not claimed verified. Packed-expert and
+separate-tensor page alignment are reported as alternative logical layouts,
+not measured GPU accesses. BF16 KV precision is a separately labeled assumption.
