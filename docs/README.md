@@ -27,6 +27,7 @@ not product-calibrated.
 | [Binary transactions](guides/binary-transactions.md) | Experimental | Binary, serial-stream and live submission for large detailed traces |
 | [Session memory](guides/session-memory.md) | Experimental | Transaction state and memory bounds of the session executor |
 | [Experiment 3B: Toy MoE](experiments/moe/experiment_3b.md) | Experimental | Deterministic expert routing, trace validation, three-placement replay and measured memory statistics |
+| [Experiment 3C: Qwen closed-loop baseline](experiments/moe/experiment_3c.md) | Experimental | Real route prefixes, audited weight bytes, compute/KV dependencies and bounded HBF-to-HBM staging |
 
 ## Reference
 

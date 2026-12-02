@@ -48,6 +48,13 @@ add_test(
   COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/python/moe/test_qwen_inspection.py"
 )
+add_test(
+  NAME qwen_closed_loop_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/python/moe/test_qwen_closed_loop.py"
+    --simulator "$<TARGET_FILE:hbfsim>"
+)
+set_tests_properties(qwen_closed_loop_contracts PROPERTIES TIMEOUT 60)
 
 add_test(
   NAME trace_locality_analyzer

@@ -81,6 +81,7 @@ if(BUILD_TESTING)
   )
   set(HBFSIM_SERVELOOP_TESTS
     serveloop_frontend_contracts
+    qwen_closed_loop_contracts
   )
   set_property(TEST ${HBFSIM_SERVELOOP_TESTS} APPEND PROPERTY
     LABELS serveloop)

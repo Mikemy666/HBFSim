@@ -15,6 +15,9 @@ a trace is a list of accesses, and the simulator decides what they cost.
 | `moe/qwen/routing.py` | Parse and validate the real Qwen request JSON without modifying input; preserve source locations |
 | `moe/qwen/model_bytes.py` | Audit FP8 expert matrices and FP32 scale storage against pinned config/index/header snapshots |
 | `moe/qwen/inspect_routing.py` | Export routing CSV, expert counts, source metadata and byte accounting; no memory simulation |
+| `moe/qwen/adapter.py` | Convert audited Qwen tensor identities/bytes and real routing into ServeLoop model/request/router contracts |
+| `moe/qwen/compiler.py` | Add coarse KV producer dependencies to the existing ServeLoop compiler |
+| `moe/qwen/closed_loop.py` | Run a depth ablation with real prefill/decode routes, compute barriers, KV growth and bounded HBF-to-HBM staging |
 | `trace_analysis.py` | Spans, locality, reuse distance and size distributions of any trace, including TiB-scale span traces counted by interval |
 | `quality.py` | Fail-closed qualification of a trace against declared footprint, span-inflation, reuse and working-set expectations |
 
@@ -80,3 +83,23 @@ FP8 expert tensors and FP32 scales are checked in the sampled shard header;
 shapes of uninspected shards are not claimed verified. Packed-expert and
 separate-tensor page alignment are reported as alternative logical layouts,
 not measured GPU accesses. BF16 KV precision is a separately labeled assumption.
+
+Run the first two layers through complete prefill and four decode iterations:
+
+```bash
+python3 workloads/moe/qwen/closed_loop.py
+```
+
+The companion ServeLoop checkout defaults to `../ServeLoop`; `SERVELOOP_ROOT`
+selects another checkout. `--help` lists the layer/decode prefix, timing,
+cache capacity, system/overlay and output controls. Compute reuses ServeLoop's
+989 TFLOP/s and 0.6 efficiency defaults as an assumed reference; it is not
+FP8 kernel calibration. Both scenarios share the same model and routes:
+`all-hbm` and `weights-hbf-staged` (all weights HBF-backed, a bounded 4 GiB
+HBM chunk cache, KV in HBM). The existing LRU implementation uses 1 MiB
+load slots; this is a logical staging policy, not a measured GPU cache.
+Output includes `inputs/`, `workflow.json`, per-scenario `result.json`,
+per-batch canonical DAG/wire transactions/completions and `comparison.csv`.
+The [Experiment 3C record](../docs/experiments/moe/experiment_3c.md) describes
+the scope and metrics. Reducing model depth also reduces compute and capacity;
+these timings cannot be presented as full Qwen TPOT.

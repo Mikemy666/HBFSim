@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Run a real-route Qwen depth ablation through ServeLoop and HBFSim."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import replace
+import hashlib
+import json
+import os
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[3]
+SERVELOOP_ROOT = Path(os.environ.get("SERVELOOP_ROOT", ROOT.parent / "ServeLoop")).resolve()
+sys.path.insert(0, str(ROOT))
+sys.path.insert(1, str(SERVELOOP_ROOT))
+
+SCENARIOS = ("all-hbm", "weights-hbf-staged")
+
+
+def write_json(path: Path, value: dict) -> None:
+    with path.open("x", encoding="utf-8") as stream:
+        json.dump(value, stream, indent=2, allow_nan=False)
+        stream.write("\n")
+
+
+def artifact(path: Path) -> dict:
+    data = path.read_bytes()
+    return {"path": str(path.resolve()), "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+
+
+def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: list[Path],
+                 model, requests, router, run_config: dict, cache_bytes: int, chunk_bytes: int) -> dict:
+    """Reuse the scheduler, physical remapper, bounded cache and session runtime."""
+    if scenario not in SCENARIOS:
+        raise ValueError(f"unsupported scenario: {scenario}")
+    from hbfsim_client.simulation_session import ResolvedSystemConfig
+    from serveloop.engine import ServeLoopEngine
+    from serveloop.hbfsim import HbfSimExecutor
+    from serveloop.io import run_config_from_dict
+    from serveloop.placement import ServeLoopPlacement
+    from serveloop.run import derive_placement, hbm_stripe_bytes
+    from workloads.moe.qwen.compiler import QwenCompiler
+
+    models = {model.model_id: model}
+    system = ResolvedSystemConfig.load(system_paths).resolve(simulator)
+    spec = derive_placement(system=system, models=models, preset=(
+        "all-hbm" if scenario == "all-hbm" else "weights-hbf-kv-hbm"))
+    if scenario == "weights-hbf-staged":
+        spec = replace(spec, model_weight_tiers={model.model_id: "hbf_cached_hbm"},
+                       hbm_model_cache_bytes=cache_bytes, model_load_chunk_bytes=chunk_bytes)
+    placement = ServeLoopPlacement(models=models, spec=spec, hbf_geometry=system.hbf_geometry,
+                                   hbm_stripe_bytes=hbm_stripe_bytes(system), router=router)
+    policy, timing, prefetch = run_config_from_dict(run_config)
+    compiler = QwenCompiler(models=models, request_trace=requests, router=router,
+                            timing=timing, prefetch_depth=prefetch)
+    output.mkdir()
+    (output / "batches").mkdir()
+    write_json(output / "placement.json", spec.canonical())
+
+    def archive(batch, mapped, completion):
+        overhead = mapped.receipt["policy_overhead"]
+        fill = overhead["hbf_weight_fill_bytes"]
+        if (completion["result"] != "pass"
+                or fill != completion["by_target"]["HBF_LOGICAL"]["bytes"]
+                or fill != completion["by_target"]["D2D_HBF_TO_HBM"]["bytes"]
+                or fill != overhead["hbm_weight_install_bytes"]):
+            raise ValueError("native completion or HBF -> D2D -> HBM byte conservation failed")
+        directory = output / "batches" / f"{batch.schedule.batch_id:04d}"
+        directory.mkdir()
+        write_json(directory / "canonical.json", batch.canonical())
+        with (directory / "transactions.txt").open("x") as stream:
+            stream.write(mapped.begin_line() + "\n")
+            stream.writelines(mapped.protocol_payload_chunks())
+            stream.write(f"END {mapped.batch_id}\n")
+        write_json(directory / "remap.json", dict(mapped.receipt))
+        write_json(directory / "completion.json", dict(completion))
+        print(f"{scenario}: batch {batch.schedule.batch_id} finished at "
+              f"{completion['blocking_finish_ns'] / 1e6:.3f} ms", flush=True)
+
+    executor = HbfSimExecutor(simulator_path=simulator, system_config_paths=system_paths,
+                              placement=placement, on_batch_completed=archive)
+    try:
+        result = ServeLoopEngine(models=models, request_trace=requests, compiler=compiler,
+                                 executor=executor, policy=policy).run()
+    finally:
+        executor.close()
+    experiment = {"schema": "hbfsim.qwen_closed_loop.v1", "scenario": scenario,
+                  "scope": "depth ablation; modeled service timings; not full-model TPOT",
+                  "serveloop": result, "final_execution": executor.final_receipt()}
+    write_json(output / "result.json", experiment)
+    return experiment
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, default=ROOT / "data/moe/raw/0.json")
+    parser.add_argument("--model-metadata", type=Path, default=ROOT / "data/moe/raw/qwen3_235b_fp8_metadata")
+    parser.add_argument("--layers", type=int, default=2, help="first N layers; fewer than 94 is a depth ablation")
+    parser.add_argument("--decode-steps", type=int, default=4, help="decode prefix after the complete prefill")
+    parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=list(SCENARIOS))
+    parser.add_argument("--system", type=Path, default=ROOT / "configs/systems/server-hbm128-hbf512.cfg")
+    parser.add_argument("--overlay", type=Path, action="append", default=[])
+    parser.add_argument("--simulator", type=Path, default=ROOT / "build/hbfsim")
+    parser.add_argument("--cache-bytes", type=int, default=4 * 1024**3, help="bounded HBM weight cache; staged case only")
+    parser.add_argument("--chunk-bytes", type=int, default=1024**2, help="existing LRU cache slot/load granularity")
+    parser.add_argument("--peak-tflops", type=float, default=None, help="default: ServeLoop DEFAULT_PEAK_TFLOPS (989)")
+    parser.add_argument("--efficiency", type=float, default=None, help="default: ServeLoop DEFAULT_EFFICIENCY (0.6)")
+    parser.add_argument("--out", type=Path, default=None, help="output directory; refuses existing results")
+    args = parser.parse_args(argv)
+    if not (SERVELOOP_ROOT / "serveloop/__init__.py").is_file():
+        parser.error(f"ServeLoop checkout missing: {SERVELOOP_ROOT}; set SERVELOOP_ROOT")
+    if len(set(args.scenarios)) != len(args.scenarios):
+        parser.error("scenarios must be unique")
+    from hbfsim.runner import prepare_output_directory
+    from serveloop.io import run_config_from_dict
+    from serveloop.run import DEFAULT_PEAK_TFLOPS, DEFAULT_EFFICIENCY, default_run_config
+    from workloads.moe.qwen.adapter import build_model, build_traces
+    from workloads.moe.qwen.model_bytes import load_model_audit
+    from workloads.moe.qwen.routing import parse_routing
+    from reports.moe.qwen_summary import write_summary
+
+    audit = load_model_audit(args.model_metadata)
+    config = json.loads((args.model_metadata / "config.json").read_text())
+    index = json.loads((args.model_metadata / "model.safetensors.index.json").read_text())
+    model = build_model(config, index, audit, layers=args.layers)
+    sample = parse_routing(args.input, request_id="sample_0", num_layers=config["num_hidden_layers"],
+                           num_experts=config["num_experts"], top_k=config["num_experts_per_tok"])
+    requests, router = build_traces(sample, model, decode_steps=args.decode_steps)
+    run_config = default_run_config(timing="roofline", prefetch_depth=0,
+                                    peak_tflops=DEFAULT_PEAK_TFLOPS if args.peak_tflops is None else args.peak_tflops,
+                                    efficiency=DEFAULT_EFFICIENCY if args.efficiency is None else args.efficiency)
+    # A single prefill batch preserves the dataset's phase boundary and avoids
+    # accidentally changing expert reuse through a different chunking policy.
+    run_config["scheduler"].update(max_batch_requests=1, max_batch_tokens=sample.prefill_tokens,
+                                    prefill_chunk_tokens=sample.prefill_tokens)
+    run_config_from_dict(run_config)
+    output = prepare_output_directory(args.out, "experiment-3c")
+    inputs = output / "inputs"
+    inputs.mkdir()
+    for name, value in (("model", model.canonical()), ("requests", requests.canonical()),
+                        ("router", router.canonical()), ("run_config", run_config), ("model_audit", audit)):
+        write_json(inputs / f"{name}.json", value)
+    paths = [args.system.resolve(), *(path.resolve() for path in args.overlay)]
+    sources = [*sorted((ROOT / "workloads/moe/qwen").glob("*.py")),
+               *sorted((ROOT / "reports/moe").glob("*.py")),
+               *sorted((SERVELOOP_ROOT / "serveloop").glob("*.py")),
+               *sorted((ROOT / "hbfsim_client").glob("*.py"))]
+    write_json(output / "workflow.json", {
+        "argv": [sys.executable, str(Path(__file__).resolve()), *(sys.argv[1:] if argv is None else argv)],
+        "cwd": str(Path.cwd()), "raw_source": artifact(args.input),
+        "simulator": artifact(args.simulator), "system_configs": [artifact(path) for path in paths],
+        "source_modules": [artifact(path) for path in sources],
+        "scenarios": args.scenarios, "original_layers": sample.num_layers, "simulated_layers": args.layers,
+        "prefill_tokens": sample.prefill_tokens, "decode_steps": args.decode_steps,
+        "assumptions": {
+            "compute": "ServeLoop roofline; default H100 SXM BF16 peak reference; not measured FP8 kernels",
+            "depth": "retained layers plus embedding/final norm/head; omitted layers have no timing; no full-model TPOT",
+            "kv": "BF16; old prefix read once per layer; current KV stays local until post-router publication",
+            "embedding": "missing real token IDs; explicit ServeLoop SHA256 surrogate rows",
+            "traffic": "weights once per batch/layer/unique expert; packed 4KiB objects including padding",
+            "timing": "coarse attention/router then expert FFN; no oracle expert prefetch; prefetch_depth=0",
+            "staging": "all weights HBF-backed; bounded chunk LRU; HBF -> D2D -> HBM write -> HBM read",
+            "not_modeled": "kernel scratch, dequantization, launch overhead, TP/EP communication, real GPU operator timing",
+        },
+    })
+    for scenario in args.scenarios:
+        run_scenario(output=output / scenario, scenario=scenario, simulator=args.simulator.resolve(),
+                     system_paths=paths, model=model, requests=requests, router=router, run_config=run_config,
+                     cache_bytes=args.cache_bytes, chunk_bytes=args.chunk_bytes)
+    write_summary(output)
+    print(output.resolve())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
