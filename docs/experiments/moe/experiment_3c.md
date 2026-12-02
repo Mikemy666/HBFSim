@@ -1,5 +1,8 @@
 # Experiment 3C: Qwen real-route closed-loop baseline
 
+> 中文快速使用与验收说明见 [Qwen MoE 基线使用说明](qwen_baseline_guide.md)。
+> 完整 94 层的 25 Token Prefill 加 1 步 Decode 已在 HBF 权重场景跑通；结果和限制见该说明。
+
 > Status: Experimental
 > Last reviewed: 2026-12-02
 
@@ -230,3 +233,90 @@ and carries the existing `serveloop` label and checkout fixture. The older
 的排队与冲突。完整 Qwen 路由专家权重约需 211.6 GiB，超过默认系统的
 128 GiB HBM：完整层数的 `all-hbm` 对照需要明确选用另一种容量或拓扑，
 不能悄悄增加容量，也不能把省略的层当作零耗时。
+
+## 扩规模接入验证：8 层与 16 个 Decode Token
+
+使用相同的真实路由文件 `data/moe/raw/0.json`，完整保留 25 个 Prefill Token，
+截取前 8 层及前 16 个 Decode Token。系统仍为仓库中的 128 GiB HBM / 512 GiB
+HBF 配置；HBF 场景使用 4 GiB HBM 权重缓冲。未改动容量参数。
+
+```bash
+python3 workloads/moe/qwen/closed_loop.py --layers 8 --decode-steps 16 \
+  --out out/experiment-3c-qwen-20261202-scale-8l16d
+python3 reports/moe/qwen_scale_audit.py \
+  out/experiment-3c-qwen-20261202-scale-8l16d \
+  --out out/experiment-3c-qwen-20261202-scale-8l16d/scale_audit.json
+```
+
+这次运行采用 `activation-coverage=off`，所以中间张量 HBM 流量仍为未知。
+`workflow.json` 保存完整命令、输入哈希、配置哈希和假设；每个场景的
+`comparison.csv` 行由统一汇总生成，根目录下的 `comparison.csv` 含两种场景。
+
+| 场景 | Prefill 批次 ms | 16 个 Decode 批次平均 ms | 第一个 Decode 批次 ms | 最后一个 Decode 批次 ms |
+| --- | ---: | ---: | ---: | ---: |
+| `all-hbm` | 1.637491 | 0.403975 | 0.403932 | 0.403995 |
+| `weights-hbf-staged` | 11.344439 | 1.078897 | 1.811571 | 1.010119 |
+
+自动审计逐场景检查 17 个批次、共 136 个“层 × 批次”组合：原始路由与归档
+路由一致；只读取本批次选中的专家，专家权重字节数与模型一致；旧 KV 按已有
+上下文增长，新 KV 每步写入；专家读取等待路由，下一层等待上一层完成。两种
+场景的路由和 KV 流量一致，最终 KV 释放及容量不变量均通过。8 层权重约
+18.55 GiB，处于本次配置容量内。
+
+这些时间是深度截取模型的批次关键路径，不能当作完整 94 层 Qwen 的 TPOT。
+HBF 场景的 Decode 时间随缓存命中和专家路由变化；这组样本只用于检查扩规模
+接入与执行正确性，不用于断言真实 GPU 或完整模型的性能。
+
+## 继续扩规模：16 层与 32 个 Decode Token
+
+保持同一份真实路由、25 个 Prefill Token、原始系统配置和 4 GiB HBM 权重
+缓冲，运行前 16 层与前 32 个 Decode Token：
+
+```bash
+python3 workloads/moe/qwen/closed_loop.py --layers 16 --decode-steps 32 \
+  --out out/experiment-3c-qwen-20261202-scale-16l32d
+python3 reports/moe/qwen_scale_audit.py \
+  out/experiment-3c-qwen-20261202-scale-16l32d \
+  --out out/experiment-3c-qwen-20261202-scale-16l32d/scale_audit.json
+```
+
+审计会核对原始数据、归档系统配置和模拟器二进制哈希，然后使用模拟器解析出的
+实际 HBF 逻辑容量。两个场景各有 33 个批次、528 个“层 × 批次”组合；
+路由、Attention/Router/专家权重字节数、KV 增长与写入偏移、层间依赖及
+最终容量不变量全部通过。16 层权重约 37.09 GiB，词表、最终归一化和输出头
+另约 2.32 GiB；本次 HBM 配置仍为 128 GiB。
+
+| 场景 | Prefill 批次 ms | 32 个 Decode 批次平均 ms | 首个 Decode 批次 ms | 末个 Decode 批次 ms |
+| --- | ---: | ---: | ---: | ---: |
+| `all-hbm` | 2.763946 | 0.643751 | 0.643620 | 0.643895 |
+| `weights-hbf-staged` | 18.950514 | 4.959871 | 4.962024 | 4.981887 |
+
+HBF 场景的 32 个 Decode 批次合计从 HBF 装入约 143.67 GiB 权重；首尾
+批次各装入约 4,597.57 MiB，汇总中的权重缓存命中均为 0。这与当前 4 GiB
+LRU 缓冲和逐层顺序访问的组合有关，但尚未证明其他缓存大小或策略也会如此。
+这里的时间仍是 16 层深度截取模型的仿真关键路径，计算时间使用理论吞吐率，
+且本次未开启模型推导的中间张量流量。
+
+## 16 层实验的权重缓存零命中核查
+
+为判断零命中是否来自统计错误，使用归档的权重对象大小及每批语义访问顺序，
+独立复演现有 `address_only_lru` 缓存的 1 MiB 块访问。脚本逐批将命中、
+未命中、装入字节数、淘汰次数和驻留块数与模拟器回执比较；任一项不符即报错。
+
+```bash
+python3 reports/moe/qwen_cache_audit.py \
+  out/experiment-3c-qwen-20261202-scale-16l32d \
+  --out out/experiment-3c-qwen-20261202-scale-16l32d/cache_audit.csv
+```
+
+复演的 33 个批次全部与归档计数一致。首个 Decode 批次的权重请求约
+4.489 GiB，其中 Attention 权重装入约 1,088.56 MiB、选中专家约
+2,305 MiB、输出头约 1,187 MiB；其余为 Router、Embedding 等。单批
+顺序访问量已大于 4 GiB 缓冲。后续相邻 Decode 批次平均仍重复选中约
+47.7 个“层内专家”，但这些对象在再次访问前已被后续权重访问逐出，
+故 32 个 Decode 批次的权重命中字节数均为零。
+
+同一检查用于 8 层、16 步结果也逐批通过；8 层每个 Decode 批次平均请求
+约 2.824 GiB 权重，平均命中约 2,157 MiB。两组对照支持“当前访问顺序
+与 4 GiB LRU 缓冲共同造成零命中”的解释；并不能证明所有缓存策略或真实
+GPU 的缓存表现相同。

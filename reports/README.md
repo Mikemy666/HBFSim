@@ -15,6 +15,9 @@ They consume validated summaries; they do not run or modify the physical model.
 | `moe/toy_moe_summary.py` | Export read counts, read bytes, latency and bandwidth for read-only toy MoE comparisons |
 | `moe/qwen_summary.py` | Export per-batch Qwen depth-ablation latency, logical traffic, physical weight fills, cache reuse and native parent-transaction metrics |
 | `moe/qwen_layer_ledger.py` | 校验并展示真实路由下单层 Decode 的访存、计算依赖和中间张量流量 |
+| `moe/qwen_scale_audit.py` | 校验扩规模 Qwen 运行中每个 token、每层的路由、专家权重、KV 增长和层间依赖 |
+| `moe/qwen_cache_audit.py` | 按归档权重访问顺序复演 HBF 权重缓存，核对命中、装入和淘汰计数 |
+| `moe/qwen_full_capacity.py` | 静态检查完整 94 层路由输入和当前 HBM/HBF 放置容量，不执行完整仿真 |
 
 Every renderer validates its input schema and refuses ambiguous scenario
 selection.

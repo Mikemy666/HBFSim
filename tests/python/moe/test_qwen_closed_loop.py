@@ -15,7 +15,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from workloads.moe.qwen.closed_loop import run_scenario, write_json  # noqa: E402
+from workloads.moe.qwen.closed_loop import artifact, run_scenario, write_json  # noqa: E402
 from workloads.moe.qwen.adapter import build_model, build_traces  # noqa: E402
 from workloads.moe.qwen.compiler import QwenCompiler, QwenCoverageCompiler  # noqa: E402
 from workloads.moe.qwen.model_bytes import audit_model  # noqa: E402
@@ -24,6 +24,9 @@ from tests.python.moe.test_qwen_model_bytes import model_fixture  # noqa: E402
 from tests.python.moe.test_qwen_routing import request_fixture  # noqa: E402
 from reports.moe.qwen_summary import write_summary  # noqa: E402
 from reports.moe.qwen_layer_ledger import build_ledger, render_markdown  # noqa: E402
+from reports.moe.qwen_scale_audit import audit_run  # noqa: E402
+from reports.moe.qwen_cache_audit import inspect as inspect_cache  # noqa: E402
+from reports.moe.qwen_full_capacity import inspect as inspect_full_capacity  # noqa: E402
 from serveloop.contracts import BatchSlice, RooflineTimingProvider, ScheduledBatch  # noqa: E402
 from serveloop.run import default_run_config  # noqa: E402
 
@@ -83,6 +86,18 @@ class QwenClosedLoopTests(unittest.TestCase):
         self.assertEqual(self.model.layers[0].attention_weight_bytes, 71340032)
         self.assertEqual(self.model.layers[0].kv_bytes_per_token, 2048)
         self.assertEqual(self.model.layers[0].pre_routing_flops_per_token, 142639104)
+
+    def test_full_model_static_capacity_boundary(self):
+        report = inspect_full_capacity(
+            raw=ROOT / "data/moe/raw/0.json",
+            metadata=ROOT / "data/moe/raw/qwen3_235b_fp8_metadata",
+            system_path=ROOT / "configs/systems/server-hbm128-hbf512.cfg",
+            simulator=SIMULATOR, cache_bytes=4 * 1024**3)
+        self.assertEqual(report["layers"], 94)
+        self.assertEqual(report["router_decisions"], (25 + 128) * 94)
+        self.assertEqual([row["fits"] for row in report["scenarios"]], [False, True])
+        self.assertEqual(report["scenarios"][1]["hbf_allocation_bytes"],
+                         report["model_object_bytes"])
 
     def test_bad_quantization_or_unaccounted_tensor_fails(self):
         self.index["weight_map"]["model.layers.0.unexpected.weight"] = "first.safetensors"
@@ -229,6 +244,9 @@ class QwenClosedLoopTests(unittest.TestCase):
         before = self.raw.read_bytes()
         write_json(self.root / "workflow.json", {
             "scenarios": ["all-hbm", "weights-hbf-staged"], "original_layers": 2,
+            "decode_steps": 2,
+            "system_configs": [artifact(ROOT / "configs/systems/server-hbm128-hbf512.cfg")],
+            "simulator": artifact(SIMULATOR),
             "raw_source": {"sha256": hashlib.sha256(before).hexdigest()},
         })
         (self.root / "inputs").mkdir()
@@ -279,6 +297,21 @@ class QwenClosedLoopTests(unittest.TestCase):
                                     and installs.intersection(row["deps"].split(",")) for row in wire))
         with write_summary(self.root).open(newline="") as stream:
             rows = list(csv.DictReader(stream))
+        self.assertEqual(audit_run(self.root, self.raw)["checks"], "pass")
+        workflow = json.loads((self.root / "workflow.json").read_text())
+        workflow["scenarios"] = ["weights-hbf-staged"]
+        workflow_path = self.root / "workflow.json"
+        original_workflow = workflow_path.read_text()
+        try:
+            workflow_path.write_text(json.dumps(workflow))
+            self.assertEqual(audit_run(self.root, self.raw)["checks"], "pass")
+        finally:
+            workflow_path.write_text(original_workflow)
+        cache_rows = inspect_cache(self.root)
+        self.assertEqual(len(cache_rows), 3)
+        self.assertEqual(cache_rows[1]["hit_bytes"],
+                         json.loads((self.root / "weights-hbf-staged/batches/0001/remap.json")
+                                    .read_text())["state_after"]["weight_cache"]["batch_counters"].get("hit_bytes", 0))
         self.assertEqual(len(rows), 6)
         self.assertEqual([int(row["kv_read_bytes"]) for row in rows[:3]], [0, 8192, 12288])
         self.assertEqual([int(row["kv_write_bytes"]) for row in rows[:3]], [8192, 4096, 4096])
