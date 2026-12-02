@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -16,12 +17,13 @@ sys.path.insert(0, str(ROOT))
 
 from workloads.moe.qwen.closed_loop import run_scenario, write_json  # noqa: E402
 from workloads.moe.qwen.adapter import build_model, build_traces  # noqa: E402
-from workloads.moe.qwen.compiler import QwenCompiler  # noqa: E402
+from workloads.moe.qwen.compiler import QwenCompiler, QwenCoverageCompiler  # noqa: E402
 from workloads.moe.qwen.model_bytes import audit_model  # noqa: E402
 from workloads.moe.qwen.routing import parse_routing  # noqa: E402
 from tests.python.moe.test_qwen_model_bytes import model_fixture  # noqa: E402
 from tests.python.moe.test_qwen_routing import request_fixture  # noqa: E402
 from reports.moe.qwen_summary import write_summary  # noqa: E402
+from reports.moe.qwen_layer_ledger import build_ledger, render_markdown  # noqa: E402
 from serveloop.contracts import BatchSlice, RooflineTimingProvider, ScheduledBatch  # noqa: E402
 from serveloop.run import default_run_config  # noqa: E402
 
@@ -146,11 +148,94 @@ class QwenClosedLoopTests(unittest.TestCase):
         self.assertEqual(normal.logical_bytes, slower.logical_bytes)
         self.assertEqual(normal.router_trace_sha256, slower.router_trace_sha256)
 
+    def test_model_derived_temporary_traffic_preserves_routing_and_kv(self):
+        scheduled = ScheduledBatch(batch_id=1, model_id=self.model.model_id, not_before_ns=0,
+                                   slices=(BatchSlice(request_id="test_0", token_begin=2, token_count=1,
+                                                      context_tokens_before=2, emits_output=True, phase="decode"),))
+        baseline = self.compile()
+        covered = QwenCoverageCompiler(
+            config=self.config, models={self.model.model_id: self.model},
+            request_trace=self.requests, router=self.router,
+            timing=RooflineTimingProvider(peak_tflops=989, efficiency=.6),
+            prefetch_depth=0).compile(scheduled)
+        self.assertEqual(sum(op.bytes for op in baseline.operations
+                             if op.role == "attention/kv_read"),
+                         sum(op.bytes for op in covered.operations
+                             if op.role == "attention/kv_read"))
+        self.assertEqual(sum(op.bytes for op in baseline.operations
+                             if op.role == "attention/kv_write"),
+                         sum(op.bytes for op in covered.operations
+                             if op.role == "attention/kv_write"))
+        self.assertEqual([covered.audit[op.id]["expert"] for op in covered.operations
+                          if op.role == "moe/routed_expert_weights"],
+                         [baseline.audit[op.id]["expert"] for op in baseline.operations
+                          if op.role == "moe/routed_expert_weights"])
+        modeled = [op for op in covered.operations if op.role.startswith("activation_coverage/")]
+        self.assertTrue(modeled)
+        self.assertEqual({op.object_id for op in modeled}, {f"workspace/{self.model.model_id}"})
+        self.assertTrue(any(op.role == "activation_coverage/W" for op in modeled))
+        self.assertGreater(covered.logical_bytes, baseline.logical_bytes)
+        self.assertEqual(sum(op.duration_ns for op in covered.operations),
+                         sum(op.duration_ns for op in baseline.operations))
+
+    def test_model_derived_traffic_runs_through_native_hbm(self):
+        config = default_run_config(timing="roofline", peak_tflops=989, efficiency=.6, prefetch_depth=0)
+        config["scheduler"].update(max_batch_requests=1, max_batch_tokens=2, prefill_chunk_tokens=2)
+        write_json(self.root / "workflow.json", {
+            "scenarios": ["all-hbm"], "original_layers": 2,
+            "activation_coverage": "model-derived",
+            "raw_source": {"sha256": hashlib.sha256(self.raw.read_bytes()).hexdigest()},
+        })
+        (self.root / "inputs").mkdir()
+        for name, value in (("model", self.model.canonical()),
+                            ("requests", self.requests.canonical()),
+                            ("router", self.router.canonical())):
+            write_json(self.root / "inputs" / f"{name}.json", value)
+        write_json(self.root / "inputs/model_audit.json", self.audit)
+        result = run_scenario(output=self.root / "modeled", scenario="all-hbm", simulator=SIMULATOR,
+                              system_paths=[ROOT / "configs/systems/server-hbm128-hbf512.cfg"],
+                              model=self.model, requests=self.requests, router=self.router,
+                              run_config=config, cache_bytes=512 * 1024**2, chunk_bytes=1024**2,
+                              coverage_config=self.config)
+        self.assertEqual(result["serveloop"]["result"], "pass")
+        batch = result["serveloop"]["batches"][1]
+        audit = json.loads((self.root / "modeled/batches/0001/canonical.json").read_text())
+        self.assertGreater(sum(op["bytes"] for op in audit["operations"]
+                               if op["role"].startswith("activation_coverage/")), 0)
+        self.assertEqual(batch["physical_completion"]["by_target"]["HBM"]["bytes"],
+                         batch["logical_bytes"])
+        ledger = build_ledger(self.root, self.raw, scenario="modeled", batch_id=1, layer_id=0)
+        self.assertEqual(ledger["causal_checks"], "pass")
+        self.assertEqual([row["simulated"] for row in ledger["rows"]], [True] * 10)
+        self.assertGreater(sum(row["bytes"] for row in ledger["rows"]
+                               if row["storage"] == "HBM workspace"), 0)
+        self.assertTrue(ledger["operator_rows"])
+        path = self.root / "modeled/batches/0001/canonical.json"
+        original = path.read_text()
+        corrupted = json.loads(original)
+        for operation in corrupted["operations"]:
+            detail = corrupted["audit"][operation["id"]]
+            if detail.get("operator") == "router_logits" and operation["op"] == "W":
+                operation["bytes"] += 4
+                break
+        path.write_text(json.dumps(corrupted))
+        with self.assertRaisesRegex(ValueError, "tensor output size"):
+            build_ledger(self.root, self.raw, scenario="modeled", batch_id=1, layer_id=0)
+        path.write_text(original)
+
     def test_native_closed_loop_staging_and_kv_growth(self):
         config = default_run_config(timing="roofline", peak_tflops=989, efficiency=.6, prefetch_depth=0)
         config["scheduler"].update(max_batch_requests=1, max_batch_tokens=2, prefill_chunk_tokens=2)
         before = self.raw.read_bytes()
-        write_json(self.root / "workflow.json", {"scenarios": ["all-hbm", "weights-hbf-staged"]})
+        write_json(self.root / "workflow.json", {
+            "scenarios": ["all-hbm", "weights-hbf-staged"], "original_layers": 2,
+            "raw_source": {"sha256": hashlib.sha256(before).hexdigest()},
+        })
+        (self.root / "inputs").mkdir()
+        for name, value in (("model", self.model.canonical()),
+                            ("requests", self.requests.canonical()),
+                            ("router", self.router.canonical())):
+            write_json(self.root / "inputs" / f"{name}.json", value)
         for scenario in ("all-hbm", "weights-hbf-staged"):
             result = run_scenario(output=self.root / scenario, scenario=scenario, simulator=SIMULATOR,
                                   system_paths=[ROOT / "configs/systems/server-hbm128-hbf512.cfg"],
@@ -197,6 +282,21 @@ class QwenClosedLoopTests(unittest.TestCase):
         self.assertEqual(len(rows), 6)
         self.assertEqual([int(row["kv_read_bytes"]) for row in rows[:3]], [0, 8192, 12288])
         self.assertEqual([int(row["kv_write_bytes"]) for row in rows[:3]], [8192, 4096, 4096])
+        ledger = build_ledger(self.root, self.raw, scenario="weights-hbf-staged", batch_id=1, layer_id=0)
+        self.assertEqual(ledger["causal_checks"], "pass")
+        self.assertEqual(ledger["selected_experts_source_order"], [2, 1])
+        self.assertEqual(next(row["bytes"] for row in ledger["rows"] if row["step"] == "old K/V"), 4096)
+        self.assertIn("未知", render_markdown(ledger))
+        path = self.root / "weights-hbf-staged/batches/0001/canonical.json"
+        archived = path.read_text()
+        tampered = json.loads(archived)
+        for row in tampered["operations"]:
+            if row["role"] == "attention/kv_read" and tampered["audit"][row["id"]]["layer"] == 0:
+                row["bytes"] += 2048
+        path.write_text(json.dumps(tampered))
+        with self.assertRaisesRegex(ValueError, "traffic differs"):
+            build_ledger(self.root, self.raw, scenario="weights-hbf-staged", batch_id=1, layer_id=0)
+        path.write_text(archived)
         self.assertEqual(self.raw.read_bytes(), before)
 
 

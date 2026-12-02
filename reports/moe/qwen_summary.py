@@ -28,6 +28,8 @@ def write_summary(root: Path) -> Path:
             if len(slices) != 1 or elapsed <= 0:
                 raise ValueError("summary requires one request per batch and positive elapsed time")
             reads = [op for op in ops if op["op"] == "R"]
+            activation_reads = sum(op["bytes"] for op in ops if op["role"] == "activation_coverage/R")
+            activation_writes = sum(op["bytes"] for op in ops if op["role"] == "activation_coverage/W")
             rows.append({
                 "scenario": scenario, "batch": identifier, "phase": slices[0]["phase"],
                 "context_before": slices[0]["context_tokens_before"],
@@ -36,6 +38,8 @@ def write_summary(root: Path) -> Path:
                 "expert_read_bytes": sum(op["bytes"] for op in reads if op["role"] == "moe/routed_expert_weights"),
                 "kv_read_bytes": sum(op["bytes"] for op in reads if op["role"] == "attention/kv_read"),
                 "kv_write_bytes": sum(op["bytes"] for op in ops if op["role"] == "attention/kv_write"),
+                "modeled_activation_read_bytes": activation_reads,
+                "modeled_activation_write_bytes": activation_writes,
                 "compute_duration_sum_ns": sum(op["duration_ns"] for op in ops),
                 "hbf_weight_fill_bytes": overhead["hbf_weight_fill_bytes"],
                 "d2d_hbf_to_hbm_bytes": completion["by_target"]["D2D_HBF_TO_HBM"]["bytes"],

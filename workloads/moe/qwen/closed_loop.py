@@ -31,7 +31,8 @@ def artifact(path: Path) -> dict:
 
 
 def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: list[Path],
-                 model, requests, router, run_config: dict, cache_bytes: int, chunk_bytes: int) -> dict:
+                 model, requests, router, run_config: dict, cache_bytes: int, chunk_bytes: int,
+                 coverage_config: dict | None = None) -> dict:
     """Reuse the scheduler, physical remapper, bounded cache and session runtime."""
     if scenario not in SCENARIOS:
         raise ValueError(f"unsupported scenario: {scenario}")
@@ -41,7 +42,7 @@ def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: 
     from serveloop.io import run_config_from_dict
     from serveloop.placement import ServeLoopPlacement
     from serveloop.run import derive_placement, hbm_stripe_bytes
-    from workloads.moe.qwen.compiler import QwenCompiler
+    from workloads.moe.qwen.compiler import QwenCompiler, QwenCoverageCompiler
 
     models = {model.model_id: model}
     system = ResolvedSystemConfig.load(system_paths).resolve(simulator)
@@ -53,8 +54,10 @@ def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: 
     placement = ServeLoopPlacement(models=models, spec=spec, hbf_geometry=system.hbf_geometry,
                                    hbm_stripe_bytes=hbm_stripe_bytes(system), router=router)
     policy, timing, prefetch = run_config_from_dict(run_config)
-    compiler = QwenCompiler(models=models, request_trace=requests, router=router,
-                            timing=timing, prefetch_depth=prefetch)
+    compiler_type = QwenCoverageCompiler if coverage_config is not None else QwenCompiler
+    compiler = compiler_type(models=models, request_trace=requests, router=router,
+                             timing=timing, prefetch_depth=prefetch,
+                             **({"config": coverage_config} if coverage_config is not None else {}))
     output.mkdir()
     (output / "batches").mkdir()
     write_json(output / "placement.json", spec.canonical())
@@ -107,6 +110,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--chunk-bytes", type=int, default=1024**2, help="existing LRU cache slot/load granularity")
     parser.add_argument("--peak-tflops", type=float, default=None, help="default: ServeLoop DEFAULT_PEAK_TFLOPS (989)")
     parser.add_argument("--efficiency", type=float, default=None, help="default: ServeLoop DEFAULT_EFFICIENCY (0.6)")
+    parser.add_argument("--activation-coverage", choices=("off", "model-derived"), default="off",
+                        help="modeled external activation traffic; no measured GPU cache or kernel timing")
     parser.add_argument("--out", type=Path, default=None, help="output directory; refuses existing results")
     args = parser.parse_args(argv)
     if not (SERVELOOP_ROOT / "serveloop/__init__.py").is_file():
@@ -153,6 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         "simulator": artifact(args.simulator), "system_configs": [artifact(path) for path in paths],
         "source_modules": [artifact(path) for path in sources],
         "scenarios": args.scenarios, "original_layers": sample.num_layers, "simulated_layers": args.layers,
+        "activation_coverage": args.activation_coverage,
         "prefill_tokens": sample.prefill_tokens, "decode_steps": args.decode_steps,
         "assumptions": {
             "compute": "ServeLoop roofline; default H100 SXM BF16 peak reference; not measured FP8 kernels",
@@ -162,13 +168,16 @@ def main(argv: list[str] | None = None) -> int:
             "traffic": "weights once per batch/layer/unique expert; packed 4KiB objects including padding",
             "timing": "coarse attention/router then expert FFN; no oracle expert prefetch; prefetch_depth=0",
             "staging": "all weights HBF-backed; bounded chunk LRU; HBF -> D2D -> HBM write -> HBM read",
-            "not_modeled": "kernel scratch, dequantization, launch overhead, TP/EP communication, real GPU operator timing",
+            "not_modeled": "dequantization, launch overhead, TP/EP communication, real GPU operator timing",
+            "activation_coverage": ("none" if args.activation_coverage == "off"
+                                    else "ServeLoop model-derived external tensor footprints; 16-bit activations, fused kernels, no measured GPU cache"),
         },
     })
     for scenario in args.scenarios:
         run_scenario(output=output / scenario, scenario=scenario, simulator=args.simulator.resolve(),
                      system_paths=paths, model=model, requests=requests, router=router, run_config=run_config,
-                     cache_bytes=args.cache_bytes, chunk_bytes=args.chunk_bytes)
+                     cache_bytes=args.cache_bytes, chunk_bytes=args.chunk_bytes,
+                     coverage_config=config if args.activation_coverage == "model-derived" else None)
     write_summary(output)
     print(output.resolve())
     return 0

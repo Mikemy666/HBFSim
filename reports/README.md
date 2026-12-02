@@ -14,6 +14,7 @@ They consume validated summaries; they do not run or modify the physical model.
 | `time_dashboard.py` | Produce a self-contained interactive timing dashboard |
 | `moe/toy_moe_summary.py` | Export read counts, read bytes, latency and bandwidth for read-only toy MoE comparisons |
 | `moe/qwen_summary.py` | Export per-batch Qwen depth-ablation latency, logical traffic, physical weight fills, cache reuse and native parent-transaction metrics |
+| `moe/qwen_layer_ledger.py` | 校验并展示真实路由下单层 Decode 的访存、计算依赖和中间张量流量 |
 
 Every renderer validates its input schema and refuses ambiguous scenario
 selection.

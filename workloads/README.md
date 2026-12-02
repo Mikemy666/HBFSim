@@ -98,6 +98,23 @@ FP8 kernel calibration. Both scenarios share the same model and routes:
 `all-hbm` and `weights-hbf-staged` (all weights HBF-backed, a bounded 4 GiB
 HBM chunk cache, KV in HBM). The existing LRU implementation uses 1 MiB
 load slots; this is a logical staging policy, not a measured GPU cache.
+完成仿真后，可以查看第一个 Decode Token 的第 0 层：
+
+```bash
+python3 reports/moe/qwen_layer_ledger.py out/EXPERIMENT_3C_RUN \
+  --out out/EXPERIMENT_3C_LAYER_LEDGER
+```
+
+账本会核对原始路由、归档模型与编译后的依赖关系，并注明 QKV、Router、专家
+计算的时间估计。中间张量流量可选择使用 ServeLoop 已有的模型推导方案：
+
+```bash
+python3 workloads/moe/qwen/closed_loop.py --activation-coverage model-derived \
+  --out out/NEW_QWEN_COVERAGE_RUN
+```
+
+这个方案假设 16 位中间张量、融合 Attention 与专家算子，不包含实测 GPU 缓存命中率。
+未加该参数时，中间张量 HBM 流量在账本里记为“未知”；两种口径应使用不同结果目录。
 Output includes `inputs/`, `workflow.json`, per-scenario `result.json`,
 per-batch canonical DAG/wire transactions/completions and `comparison.csv`.
 The [Experiment 3C record](../docs/experiments/moe/experiment_3c.md) describes

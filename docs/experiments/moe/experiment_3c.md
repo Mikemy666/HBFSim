@@ -148,6 +148,54 @@ aggregate receipt and is not invented. These metrics are not directly
 comparable to Experiment 3B's open-loop 4 KiB request latencies. The CSV avoids
 presenting the native scheduler's ablated TTFT/TPOT fields as full Qwen results.
 
+第一个 Decode Token 的第 0 层可以单独核对：
+
+```bash
+python3 reports/moe/qwen_layer_ledger.py \
+  out/experiment-3c-qwen-20261202-closed-loop \
+  --out out/experiment-3c-layer0-decode0-ledger
+```
+
+生成的 `ledger.json` 与 `ledger.md` 会核对原始路由、8 个选中专家的权重、
+模型字节数、Prefill 写入的 KV，以及计算和访存之间的依赖。这个 Token 的第 0 层
+读取 Attention 权重 71,340,032 字节、已有 KV 51,200 字节、Router 权重
+1,048,576 字节和专家权重 151,060,480 字节，并写入 2,048 字节的新 KV。
+路由就绪前和专家阶段的计算屏障分别是 243.524 ns、508.915 ns；这些数字来自
+假定的计算吞吐率，并非实测 GPU 算子时间。基础方案将中间张量流量明确记为未知。
+
+可以另外运行已有 ServeLoop 规则推导的中间张量访存方案：
+
+```bash
+python3 workloads/moe/qwen/closed_loop.py --activation-coverage model-derived \
+  --out out/experiment-3c-qwen-20261202-operator-order
+python3 reports/moe/qwen_layer_ledger.py \
+  out/experiment-3c-qwen-20261202-operator-order \
+  --out out/experiment-3c-layer0-operator-ledger-final-zh
+```
+
+该方案已实际完成两种权重放置场景。第一个 Decode 批次，两层合计新增模型推导的
+HBM 中间张量读取 994,200 字节、写入 1,584,512 字节；第 0 层分别包含
+Attention/QKV 中间张量 205,320 字节、Router 结果和中间张量 9,280 字节、
+专家中间张量 426,048 字节。它假设 16 位中间张量、融合 Attention 和专家
+算子，并按每个算子声明的张量读写计费；没有实测 GPU 缓存命中与指令重复访问。
+
+逐算子账本还会核对主要输出张量的字节数，以及每个算子的“输入读完成 → 假定计算
+完成 → 输出写入”依赖。原先将计算时间集中在层级屏障，可能让输出写入过早；当前
+把相同的理论计算时间分配到 QKV、Attention、输出投影、Router 和专家矩阵乘的
+算子屏障。其他算子暂按零计算时间处理。这是执行次序修正，不是实测算子时间。
+
+同一条路由的第一个 Decode 批次，对比结果如下。时间是批次关键路径，不是单次
+访存延迟；基础方案的中间张量流量未知。
+
+| 权重放置 | 基础方案 ms | 模型推导流量 ms | 增量 ms | 新增 HBM 中间张量读/写 |
+| --- | ---: | ---: | ---: | ---: |
+| `all-hbm` | 0.224189 | 0.227777 | 0.003588 | 994,200 / 1,584,512 B |
+| `weights-hbf-staged` | 0.361135 | 0.364724 | 0.003589 | 994,200 / 1,584,512 B |
+
+数据分别来自基础方案与本次方案的 `comparison.csv`。HBF 场景仍读取同样的
+选中专家权重；这组增量只代表当前模型假设下增加 HBM 中间张量访问和修正依赖
+后的结果，不能用于估计真实 GPU 的误差。
+
 ## Validation
 
 Eight new tests cover byte accounting/BF16 exclusions, invalid tensor coverage,
@@ -168,20 +216,17 @@ The Qwen closed-loop contract uses the native `hbfsim` transaction executable,
 and carries the existing `serveloop` label and checkout fixture. The older
 `hbfsim-reference` replay executable does not implement the same session CLI.
 
-## Limitations and next steps
+## 局限与下一步
 
-This baseline makes route identity, expert bytes, KV growth, staging and
-completion feedback inspectable. It can support controlled tests of routing
-reuse and buffer capacity under explicit model assumptions. Precise tensor
-tile access, operator scheduling, activation/workspace traffic, actual FP8
-compute calibration and tensor/expert-parallel communication remain work.
-The current coarse attention/router boundary should be replaced by validated
-operator producers before making fine-grained overlap claims.
+现在可以核对真实路由、专家权重字节数、KV 增长、HBF 到 HBM 的搬运以及仿真完成
+反馈；首个 Decode 的第 0 层还有逐算子读写和关键张量大小账本。
+中间张量方案提供一组可重复的访存敏感性假设，并非 GPU 缓存或算子执行实测。
+实际 FP8 算子耗时、张量分块地址、指令重复访问、张量并行和专家并行通信仍需
+进一步建模和校准。当前逐算子屏障的时间按理论 FLOPs 分配；要研究真实的计算访存
+重叠，需要测量 GPU 算子时间与张量生产、消费顺序，并校准 HBM 请求次数。
 
-Next validate the operator/temporary-traffic coverage and calibrate timing
-using the existing GPU-profile infrastructure with compatible Qwen FP8 shapes.
-Then extend depth and decode duration, audit capacity and inspect per-device
-queue utilization/conflicts. Full Qwen routed expert payload alone is about
-211.6 GiB, exceeding the default 128 GiB HBM system: a full-depth `all-hbm`
-baseline needs an explicitly different capacity/topology or a documented
-bound. Never silently inflate HBM capacity or infer missing layers' time.
+下一步为 Qwen FP8 形状采集匹配的算子计时与访存数据，替换理论时间和张量访存
+假设。随后扩大层数和 Decode 长度，核查容量并观察各 HBF 设备
+的排队与冲突。完整 Qwen 路由专家权重约需 211.6 GiB，超过默认系统的
+128 GiB HBM：完整层数的 `all-hbm` 对照需要明确选用另一种容量或拓扑，
+不能悄悄增加容量，也不能把省略的层当作零耗时。

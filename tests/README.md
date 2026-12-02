@@ -38,7 +38,7 @@ everything else; CI checks ServeLoop out at the pinned revision in
 | `python/test_synthetic_workload.py`, `test_trace_analysis.py`, `test_trace_span_census.py`, `test_workload_quality.py` | Trace generation, locality census and workload qualification |
 | `python/moe/test_toy_moe_trace.py`, `python/moe/test_toy_moe_summary.py`, `python/moe/test_toy_moe_pipeline.py` | Toy MoE routing/address conservation, read-only CSV accounting and native three-scenario replay |
 | `python/moe/test_qwen_routing.py`, `python/moe/test_qwen_model_bytes.py`, `python/moe/test_qwen_inspection.py` | Real-routing format, invalid data rejection, expert FP8/FP32 byte arithmetic and deterministic offline inspection; unit fixtures are synthetic |
-| `python/moe/test_qwen_closed_loop.py` | BF16 exclusions, decode-prefix mapping, selected-expert and KV producer dependencies, native staged transfer conservation and KV growth (`serveloop` fixture) |
+| `python/moe/test_qwen_closed_loop.py` | 检查 BF16 排除项、路由和 KV 依赖、原生搬运字节守恒、单层账本，以及中间张量方案的实际仿真（`serveloop` fixture） |
 | `python/test_gc_waf_quick.py`, `test_waf_gate.py` | Physical-write and write-amplification accounting |
 | `python/test_plot_*.py`, `test_address_heatmap_interop.py`, `test_*_report.py` | Report validation and rendering |
 | `python/test_system_configs.py`, `test_reference_config_roundtrip.py`, `test_lazy_sequential_equivalence.py` | Published-config, resolved-config and large-span execution contracts |
