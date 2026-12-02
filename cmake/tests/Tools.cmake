@@ -16,6 +16,24 @@ add_test(
 )
 
 add_test(
+  NAME toy_moe_trace_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/python/moe/test_toy_moe_trace.py"
+)
+add_test(
+  NAME toy_moe_summary_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/python/moe/test_toy_moe_summary.py"
+)
+add_test(
+  NAME toy_moe_pipeline
+  COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_SOURCE_DIR}/tests/python/moe/test_toy_moe_pipeline.py"
+    --build-dir "${CMAKE_BINARY_DIR}"
+)
+set_tests_properties(toy_moe_pipeline PROPERTIES TIMEOUT 60)
+
+add_test(
   NAME trace_locality_analyzer
   COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_SOURCE_DIR}/tests/python/test_trace_analysis.py"

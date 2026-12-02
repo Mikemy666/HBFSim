@@ -26,6 +26,7 @@ not product-calibrated.
 | [ServeLoop](guides/serveloop.md) | Current | Driving the engine from the LLM-serving frontend |
 | [Binary transactions](guides/binary-transactions.md) | Experimental | Binary, serial-stream and live submission for large detailed traces |
 | [Session memory](guides/session-memory.md) | Experimental | Transaction state and memory bounds of the session executor |
+| [Experiment 3B: Toy MoE](experiments/moe/experiment_3b.md) | Experimental | Deterministic expert routing, trace validation, three-placement replay and measured memory statistics |
 
 ## Reference
 

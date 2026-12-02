@@ -12,6 +12,7 @@ They consume validated summaries; they do not run or modify the physical model.
 | `address_heatmap.py` | Render one validated address-heatmap domain set |
 | `time_breakdown.py` | Produce long-form timing CSV and Markdown |
 | `time_dashboard.py` | Produce a self-contained interactive timing dashboard |
+| `moe/toy_moe_summary.py` | Export read counts, read bytes, latency and bandwidth for read-only toy MoE comparisons |
 
 Every renderer validates its input schema and refuses ambiguous scenario
 selection.
