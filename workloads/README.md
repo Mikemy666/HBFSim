@@ -10,8 +10,8 @@ a trace is a list of accesses, and the simulator decides what they cost.
 | Module | Responsibility |
 | --- | --- |
 | `synthetic/generate.py` | Deterministic sequential, random, strided and hotspot traces with explicit read/write mixes and semantic labels |
-| `moe/generate_toy_moe_trace.py` | Deterministic expert routing, fixed expert addresses and trace validation |
-| `moe/toy_moe_experiment.py` | Archive a validated MoE trace and replay identical inputs under reference placements |
+| `moe/toy/generate_toy_moe_trace.py` | Deterministic expert routing, fixed expert addresses and trace validation |
+| `moe/toy/toy_moe_experiment.py` | Archive a validated MoE trace and replay identical inputs under reference placements |
 | `trace_analysis.py` | Spans, locality, reuse distance and size distributions of any trace, including TiB-scale span traces counted by interval |
 | `quality.py` | Fail-closed qualification of a trace against declared footprint, span-inflation, reuse and working-set expectations |
 
@@ -34,14 +34,20 @@ drives the engine directly instead of writing a trace.
 
 MoE workload code lives in `moe/`, summary exporters in `reports/moe/`, tests
 in `tests/python/moe/`, and records in `docs/experiments/moe/`.
+The synthetic Experiment 3B scripts live in `moe/toy/`.
 
 ```bash
-python3 workloads/moe/generate_toy_moe_trace.py --output out/moe_toy.trace
-python3 workloads/moe/generate_toy_moe_trace.py --validate-only
-python3 workloads/moe/toy_moe_experiment.py --trace out/moe_toy.trace
+python3 workloads/moe/toy/generate_toy_moe_trace.py --output out/moe_toy.trace
+python3 workloads/moe/toy/generate_toy_moe_trace.py --validate-only
+python3 workloads/moe/toy/toy_moe_experiment.py --trace out/moe_toy.trace
 ```
 
 The generator refuses existing output files; use `--validate-only` for the
 input already generated, or choose a new `--output` path. Replay creates a
 fresh result directory. The [Experiment 3B record](../docs/experiments/moe/experiment_3b.md)
 defines the synthetic workload, metrics and limitations.
+
+Real routing samples are kept locally under `out/moe/datasets/raw/`; derived
+tables belong under `out/moe/datasets/processed/`. Both paths are covered by
+the repository's `out/` ignore rule. Parsers must treat raw samples as inputs
+and write their results separately.

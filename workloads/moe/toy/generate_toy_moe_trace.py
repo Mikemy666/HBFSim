@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate and validate Experiment 3B's deterministic expert-weight trace.
 
-    python3 workloads/moe/generate_toy_moe_trace.py --output out/moe_toy.trace
-    python3 workloads/moe/generate_toy_moe_trace.py --validate-only
+    python3 workloads/moe/toy/generate_toy_moe_trace.py --output out/moe_toy.trace
+    python3 workloads/moe/toy/generate_toy_moe_trace.py --validate-only
 
 The manifest keeps the routes and address contract beside the trace. Neither
 file is overwritten. This models reads of selected experts, not GPU compute.

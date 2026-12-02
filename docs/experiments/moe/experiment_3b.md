@@ -33,7 +33,7 @@
 
 ## 3. Trace Generation
 
-[生成器](../../../workloads/moe/generate_toy_moe_trace.py)按 token、网络层、所选专家、专家内页偏移依次输出：
+[生成器](../../../workloads/moe/toy/generate_toy_moe_trace.py)按 token、网络层、所选专家、专家内页偏移依次输出：
 
 ```text
 expert_base = 0x10000000 + (network_layer * 4 + expert_id) * 1 MiB
@@ -52,7 +52,7 @@ execution = token * 2 + network_layer
 首次生成默认输入：
 
 ```sh
-python3 workloads/moe/generate_toy_moe_trace.py --output out/moe_toy.trace
+python3 workloads/moe/toy/generate_toy_moe_trace.py --output out/moe_toy.trace
 ```
 
 生成器同时写入 `out/moe_toy.manifest.json`，记录路由、参数、专家地址区间、流量校验、trace 和生成器摘要。trace 或 manifest 已存在时拒绝覆盖；保留已有文件，另选新输出路径，或只校验它们。
@@ -60,7 +60,7 @@ python3 workloads/moe/generate_toy_moe_trace.py --output out/moe_toy.trace
 ## 4. Validation
 
 ```sh
-python3 workloads/moe/generate_toy_moe_trace.py \
+python3 workloads/moe/toy/generate_toy_moe_trace.py \
   --output out/moe_toy.trace --validate-only
 ```
 
@@ -72,7 +72,7 @@ python3 workloads/moe/generate_toy_moe_trace.py \
 65b006eb70b2048c254c8361ead317a9bb3f827b8374db66f26321bf52458798
 ```
 
-[运行脚本](../../../workloads/moe/toy_moe_experiment.py)在重放前后核对归档输入与模拟器消费的摘要，并要求每个场景都有 3072 次读、0 次写和 12 MiB 用户流量。
+[运行脚本](../../../workloads/moe/toy/toy_moe_experiment.py)在重放前后核对归档输入与模拟器消费的摘要，并要求每个场景都有 3072 次读、0 次写和 12 MiB 用户流量。
 
 验证命令为 `ctest --test-dir build -R '^toy_moe_' --output-on-failure`。三个 CTest 项覆盖 17 个 Python 测试，包括独立核对完整的 12 次专家选择、错误输入拒绝和原生三场景重放，实际均通过。项目结构检查也通过。全局 `documentation_contract` 在本次修改前已有的 `docs/README_CN.md` 上失败：文件使用中文状态元数据，检查器仅接受英文 `Status`。本次涉及文档的元数据（原有中文目录除外）、本地链接、文档索引和文件目录条目另行检查通过。
 
@@ -83,7 +83,7 @@ python3 workloads/moe/generate_toy_moe_trace.py \
 从工程根目录执行：
 
 ```sh
-python3 workloads/moe/toy_moe_experiment.py --trace out/moe_toy.trace
+python3 workloads/moe/toy/toy_moe_experiment.py --trace out/moe_toy.trace
 ```
 
 运行脚本创建新的 `out/experiment-3b-<时间戳>/`，归档 trace、manifest、`workflow.json`、重放命令、`resolved.cfg`、`summary.json` 和 `comparison.csv`。指定 `--out` 时要求目标目录不存在或为空，不覆盖已有实验。
@@ -101,7 +101,7 @@ python3 workloads/moe/toy_moe_experiment.py --trace out/moe_toy.trace
 
 三组都读取同一份 trace。`all-hbm` 把用户访问放在 HBM；`all-hbf` 使用逻辑 HBF；`direct-read` 设置 `static-direct-hbm-bytes=0`，所有 `model_weights` 请求都走静态 HBF，不表示有专家缓存到 HBM。
 
-实际执行路径为：[生成器](../../../workloads/moe/generate_toy_moe_trace.py)输出文本 → [Python 入口 `hbfsim.run()`](../../../hbfsim/runner.py)启动 `build/hbfsim-reference` → [Trace Parser 和场景分派](../../../src/app/reference_runner.cpp) → [Direct 放置策略](../../../src/policies/reference/direct_policy.cpp) → [HBM 设备](../../../src/physical/hbm/hbm_device.cpp)或 [HBF 控制器](../../../src/host/hbf_controller.cpp)调度读取 → 原生 Summary → [CSV 汇总](../../../reports/moe/toy_moe_summary.py)。本次没有修改上述核心 C++ 文件。
+实际执行路径为：[生成器](../../../workloads/moe/toy/generate_toy_moe_trace.py)输出文本 → [Python 入口 `hbfsim.run()`](../../../hbfsim/runner.py)启动 `build/hbfsim-reference` → [Trace Parser 和场景分派](../../../src/app/reference_runner.cpp) → [Direct 放置策略](../../../src/policies/reference/direct_policy.cpp) → [HBM 设备](../../../src/physical/hbm/hbm_device.cpp)或 [HBF 控制器](../../../src/host/hbf_controller.cpp)调度读取 → 原生 Summary → [CSV 汇总](../../../reports/moe/toy_moe_summary.py)。本次没有修改上述核心 C++ 文件。
 
 构建记录为 HBFSim `0.1.0-dev`、Release、GNU 13.3.0；构建时源码提交 `d2ca221130f87fe3f50476bc6a1d60496900cc0d`，`git_dirty=true`。可执行文件 SHA-256 为 `d7793f7c8ab6cae53bcc7b502ca3201418dee6053170d01f9e68c21ffb4e1a1c`。源提交不能独自标识此二进制，结果同时保存 build-time source digest，复现时应一起保留。
 

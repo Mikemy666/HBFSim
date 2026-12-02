@@ -29,7 +29,7 @@ class ToyMoePipelineTests(unittest.TestCase):
                 ("toy_moe_experiment.py", ["--trace", str(trace), "--out", str(out / "experiment")]),
             ):
                 executed = subprocess.run(
-                    [sys.executable, "-B", str(ROOT / "workloads/moe" / script), *arguments],
+                    [sys.executable, "-B", str(ROOT / "workloads/moe/toy" / script), *arguments],
                     cwd=ROOT, env=env, capture_output=True, text=True,
                 )
                 self.assertEqual(executed.returncode, 0, executed.stdout + executed.stderr)
@@ -52,7 +52,7 @@ class ToyMoePipelineTests(unittest.TestCase):
             # A repeated run must fail without changing archived evidence.
             summary_before = (experiment / "replay/summary.json").read_bytes()
             repeated = subprocess.run(
-                [sys.executable, "-B", str(ROOT / "workloads/moe/toy_moe_experiment.py"),
+                [sys.executable, "-B", str(ROOT / "workloads/moe/toy/toy_moe_experiment.py"),
                  "--trace", str(trace), "--out", str(experiment)],
                 cwd=ROOT, env=env, capture_output=True, text=True,
             )

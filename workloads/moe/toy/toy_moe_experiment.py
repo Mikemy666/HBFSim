@@ -14,11 +14,11 @@ from pathlib import Path
 import shlex
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import hbfsim  # noqa: E402
 from hbfsim.runner import prepare_output_directory  # noqa: E402
-from workloads.moe.generate_toy_moe_trace import manifest_path, validate_file  # noqa: E402
+from workloads.moe.toy.generate_toy_moe_trace import manifest_path, validate_file  # noqa: E402
 from reports.moe.toy_moe_summary import write_summary  # noqa: E402
 
 

@@ -15,7 +15,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from workloads.moe.generate_toy_moe_trace import (  # noqa: E402
+from workloads.moe.toy.generate_toy_moe_trace import (  # noqa: E402
     ToyMoeConfig, expert_base, generate_trace, manifest_path, validate_file,
     validate_trace, write_trace,
 )
@@ -115,7 +115,7 @@ class ToyMoeTraceTests(unittest.TestCase):
     def test_cli_and_optimized_validation(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             trace = Path(directory) / "toy.trace"
-            command = [sys.executable, "-B", str(ROOT / "workloads/moe/generate_toy_moe_trace.py"),
+            command = [sys.executable, "-B", str(ROOT / "workloads/moe/toy/generate_toy_moe_trace.py"),
                        "--output", str(trace)]
             subprocess.run(command, check=True, capture_output=True, text=True)
             subprocess.run(command + ["--validate-only"], check=True, capture_output=True, text=True)
