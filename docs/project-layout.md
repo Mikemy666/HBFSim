@@ -21,6 +21,8 @@ compatibility wrappers behind.
 | `configs/parameter-provenance.json` | The evidence grade and source of every physical key | contributors |
 | `hbfsim_client/` | Semantic-free transaction protocol and persistent simulator client | frontend developers |
 | `workloads/` | Synthetic trace generation, locality analysis and workload qualification | workload authors |
+| `data/moe/` | Local raw routing datasets and normalized routing tables; dataset contents are ignored by Git | MoE workload authors |
+| `out/` | Generated memory traces, simulation results, reports and plots; ignored by Git | experiment runners |
 | `reports/` | Summary comparison and visualization | results readers |
 | `verification/core/` | Shared contracts, ledgers, and certificates | verification developers |
 | `verification/oracles/` | Independent reference models | verification developers |

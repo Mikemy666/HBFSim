@@ -47,7 +47,8 @@ input already generated, or choose a new `--output` path. Replay creates a
 fresh result directory. The [Experiment 3B record](../docs/experiments/moe/experiment_3b.md)
 defines the synthetic workload, metrics and limitations.
 
-Real routing samples are kept locally under `out/moe/datasets/raw/`; derived
-tables belong under `out/moe/datasets/processed/`. Both paths are covered by
-the repository's `out/` ignore rule. Parsers must treat raw samples as inputs
-and write their results separately.
+Real routing samples are kept locally under `data/moe/raw/`; normalized
+routing tables belong under `data/moe/processed/`. Dataset contents are ignored
+by Git; only directory placeholders are tracked. Parsers must treat raw samples
+as inputs and write their results separately. Generated memory traces,
+simulation results and plots belong under `out/`.

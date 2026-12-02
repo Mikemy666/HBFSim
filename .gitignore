@@ -15,6 +15,12 @@ tmp/
 log/
 outputs/
 
+# Local MoE datasets: retain directory placeholders, never commit samples.
+/data/moe/raw/*
+!/data/moe/raw/.gitkeep
+/data/moe/processed/*
+!/data/moe/processed/.gitkeep
+
 # Local research and presentation artifacts
 docs/docs/
 docs/proposal-images/
