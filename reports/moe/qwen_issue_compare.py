@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Fail-closed comparison of dependency-only expert issue interventions."""
+import argparse
+import csv
+import json
+from pathlib import Path
+import sys
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT))
+from workloads.moe.qwen.closed_loop import artifact,write_json
+
+
+def compare(left,right,batch):
+    def read(root,name):return json.loads((root/name).read_text())
+    a=read(left,'workflow.json');b=read(right,'workflow.json')
+    for key in ('raw_source','simulator','system_configs','simulated_layers','decode_steps','resource_batch','issue_batch'):
+        if a[key]!=b[key]:raise ValueError('uncontrolled workflow difference: '+key)
+    if (a['expert_issue'],b['expert_issue'])!=('concurrent','serial'):raise ValueError('expected concurrent then serial')
+    for name in ('model','requests','router','run_config'):
+        if read(left,f'inputs/{name}.json')!=read(right,f'inputs/{name}.json'):raise ValueError('input difference: '+name)
+    rows=[]
+    for index in range(int(batch)+1):
+        prefix=f'weights-hbf-staged/batches/{index:04d}/'
+        if read(left,prefix+'canonical.json')!=read(right,prefix+'canonical.json'):raise ValueError('canonical workload differs')
+        ra=read(left,prefix+'remap.json');rb=read(right,prefix+'remap.json')
+        for key in ('hbf_read_origins','state_after','policy_overhead'):
+            if ra[key]!=rb[key]:raise ValueError('cache or physical demand differs: '+key)
+        def txs(root):
+            lines=(root/(prefix+'transactions.txt')).read_text().splitlines()
+            return [dict(x.split('=',1) for x in line.split()[1:]) for line in lines if line.startswith('TX ')]
+        ta,tb=txs(left),txs(right)
+        if len(ta)!=len(tb):raise ValueError('transaction count differs')
+        changed=0
+        for x,y in zip(ta,tb):
+            if {k:v for k,v in x.items() if k!='deps'}!={k:v for k,v in y.items() if k!='deps'}:raise ValueError('transaction payload differs')
+            if x['deps']!=y['deps']:
+                changed+=1
+                if x['target']!='HBF_LOGICAL' or x['op']!='R':raise ValueError('unexpected dependency intervention')
+                if not set(x['deps'].split(','))<=set(y['deps'].split(',')):raise ValueError('original dependency removed')
+        if index!=int(batch) and changed:raise ValueError('intervention changed earlier batch')
+        for mode,root in [('concurrent',left),('serial',right)]:
+            c=read(root,prefix+'completion.json')
+            if index!=int(batch):
+                other=read(right if root==left else left,prefix+'completion.json')
+                if c!=other:raise ValueError('earlier execution changed')
+                continue
+            timings={r['id']:r for r in c['observed_timings']}
+            entries=read(root,prefix+'remap.json')['expert_issue_diagnostic']['expert_ready']
+            last=max(timings[r['transaction_id']]['finish_ns'] for r in entries)
+            rows.append(dict(mode=mode,changed_dependency_transactions=changed if mode=="serial" else 0,batch=int(batch),
+                             hbf_read_bytes=c['by_target']['HBF_LOGICAL']['bytes'],
+                             batch_elapsed_ns=c['blocking_finish_ns']-c['batch_origin_ns'],
+                             last_expert_consumption_ready_ns=last-c['batch_origin_ns'],
+                             scheduler_queue_wait_work_ns=c['device_delta']['hbf']['stage_work']['scheduler_queue_wait_work_ns']))
+    return rows
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('concurrent',type=Path);parser.add_argument('serial',type=Path)
+    parser.add_argument('--batch',required=True);parser.add_argument('--out',required=True,type=Path)
+    args=parser.parse_args();rows=compare(args.concurrent,args.serial,args.batch)
+    args.out.mkdir(parents=True,exist_ok=False)
+    with (args.out/'comparison.csv').open('x',newline='') as stream:
+        w=csv.DictWriter(stream,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
+    write_json(args.out/'manifest.json',dict(inputs=[artifact(p/'workflow.json') for p in (args.concurrent,args.serial)],
+               classification='Measured in simulator',checks='identical logical inputs, cache state, traffic and transaction payloads; only HBF read dependency additions',
+               semantics='next expert fill waits for prior expert HBM consumption completion within layer; not pure NAND-only serialization',
+               boundary='waiting work is summed across requests; batch duration is modeled, not measured GPU TPOT'))
+
+
+if __name__=='__main__':main()

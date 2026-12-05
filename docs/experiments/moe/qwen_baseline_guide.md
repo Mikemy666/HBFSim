@@ -365,3 +365,50 @@ MPLCONFIGDIR=/tmp/hbfsim-mpl python3 reports/moe/qwen_contention_plot.py \
 不能据此推断热度导致累计 Plane 热点，也不能将重叠百分比当作布局可消除
 的时间。默认映射已广泛条带化，下一步布局/调度机制实验需保持同一逻辑
 路由和缓存过滤后的需求，并比较关键路径与各资源等待，而非追求某一预设趋势。
+
+## 并发与逐专家串行的诊断对照
+
+新增 `--expert-issue concurrent|serial` 与 `--issue-batch ID`。串行仅对指定
+Decode 批次生效，同层下一专家的 HBF fill 等待前一专家的 HBM 消费读取
+完成；不是只串行 NAND 服务。缓存命中专家也有消费完成边界，跨层不额外
+串联。默认并发，Prefill 和之前 Decode 不受干预。策略位于
+`workloads/moe/qwen/issue_policy.py`，复用 placement 的 projection observer，
+在缓存映射完成后只增加事务依赖，不改变原 canonical 计算/路由 DAG。
+
+```bash
+python3 workloads/moe/qwen/closed_loop.py --layers 2 --decode-steps 4 \
+  --scenarios weights-hbf-staged --resource-events --resource-batch 4 \
+  --expert-issue concurrent --issue-batch 4 --out out/你自己命名的-concurrent
+python3 workloads/moe/qwen/closed_loop.py --layers 2 --decode-steps 4 \
+  --scenarios weights-hbf-staged --resource-events --resource-batch 4 \
+  --expert-issue serial --issue-batch 4 --out out/你自己命名的-serial
+python3 reports/moe/qwen_issue_compare.py \
+  out/你自己命名的-concurrent out/你自己命名的-serial \
+  --batch 4 --out out/你自己命名的-issue-comparison
+```
+
+实际运行在 `out/moe-issue-{concurrent,serial}-20261205/`；最终成对比较在
+`out/moe-issue-comparison-20261205-final/`。每组的 `analysis/` 由前述
+`qwen_expert_contention.py --batch 4` 生成。输入、canonical 操作、缓存
+状态、装入字节、HBF 事务来源和所有事务 payload 完全相同；串行组仅有
+133 个 HBF 读取事务增加依赖，之前所有批次完成回执完全一致。
+
+| 第 4 个 Decode 批次指标 | Concurrent | Serial |
+| --- | ---: | ---: |
+| HBF 读取字节 | 152,109,056 | 152,109,056 |
+| 批次耗时 ms | 0.356434 | 0.401771 |
+| 最后专家完成 HBM 消费读取，相对批次起点 ms | 0.191709 | 0.237046 |
+| HBF scheduler 排队工作量 ms | 2037.492 | 334.614 |
+| 专家 Subarray 等待工作量 ms | 1246.081 | 193.960 |
+| 与其他专家服务重叠的等待工作量 ms | 1002.248 | 0 |
+
+`Measured in simulator`：该诊断减少了等待工作量，却让批次耗时增加约
+12.72%。`Derived from simulator resource events`：跨专家服务重叠在串行组
+消失，仍有同专家等待，约 0.0017 ms 未覆盖等待单独保留。
+这说明当前默认并发虽产生资源竞争，仍利用并行缩短完成时间。不能把资源
+等待量直接换算为可优化的关键路径收益，或宣称任意布局优化都无效。
+
+当前只有两层、一个干预批次，串行边界包含 HBM 消费完成；这不是生产
+调度器、NAND-only 消融或完整 GPU 性能测量。专家完成观测由原生
+`observe` 返回；前端回执明确记录干预模式、批次、增加边数及语义。
+相关 MoE CTest 15 项及新增 issue-policy 测试通过。
