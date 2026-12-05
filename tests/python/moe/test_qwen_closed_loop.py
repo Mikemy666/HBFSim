@@ -307,7 +307,11 @@ class QwenClosedLoopTests(unittest.TestCase):
             self.assertEqual(audit_run(self.root, self.raw)["checks"], "pass")
         finally:
             workflow_path.write_text(original_workflow)
-        cache_rows = inspect_cache(self.root)
+        cache_rows, role_rows = inspect_cache(self.root)
+        for batch in cache_rows:
+            roles = [r for r in role_rows if r["batch"] == batch["batch"]]
+            for key in ("requested_bytes", "hit_bytes", "fill_bytes"):
+                self.assertEqual(sum(r[key] for r in roles), batch[key])
         self.assertEqual(len(cache_rows), 3)
         self.assertEqual(cache_rows[1]["hit_bytes"],
                          json.loads((self.root / "weights-hbf-staged/batches/0001/remap.json")

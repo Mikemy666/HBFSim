@@ -1,0 +1,10 @@
+{
+  "layers": 16,
+  "decode_steps": 128,
+  "chunk_bytes": 1048576,
+  "real_cache_gib": [4, 8, 16],
+  "controlled_cache_gib": 8,
+  "shuffle_seeds": [1, 2, 3, 4, 5],
+  "startup_decode_steps": 16,
+  "workers": 3
+}

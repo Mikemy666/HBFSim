@@ -306,7 +306,8 @@ LRU 缓冲和逐层顺序访问的组合有关，但尚未证明其他缓存大�
 ```bash
 python3 reports/moe/qwen_cache_audit.py \
   out/experiment-3c-qwen-20261202-scale-16l32d \
-  --out out/experiment-3c-qwen-20261202-scale-16l32d/cache_audit.csv
+  --out out/experiment-3c-qwen-20261202-scale-16l32d/cache_audit.csv \
+  --roles-out out/experiment-3c-qwen-20261202-scale-16l32d/cache_roles.csv
 ```
 
 复演的 33 个批次全部与归档计数一致。首个 Decode 批次的权重请求约

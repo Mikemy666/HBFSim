@@ -16,7 +16,7 @@ sys.path.insert(1, str(ROOT.parent / "ServeLoop"))
 from serveloop.io import load_models
 
 
-def inspect(run: Path, scenario: str = "weights-hbf-staged") -> list[dict]:
+def inspect(run: Path, scenario: str = "weights-hbf-staged") -> tuple[list[dict], list[dict]]:
     root = run / scenario
     result = json.loads((root / "result.json").read_text())
     placement = json.loads((root / "placement.json").read_text())
@@ -28,6 +28,7 @@ def inspect(run: Path, scenario: str = "weights-hbf-staged") -> list[dict]:
         raise ValueError("无效的权重缓冲配置")
     resident = OrderedDict()
     rows = []
+    role_rows = []
     previous_experts = set()
     for batch in result["serveloop"]["batches"]:
         batch_id = batch["schedule"]["batch_id"]
@@ -76,6 +77,12 @@ def inspect(run: Path, scenario: str = "weights-hbf-staged") -> list[dict]:
                 raise ValueError(f"批次 {batch_id} 的 {name} 不符：归档 {counts.get(name, 0)}，复演 {value}")
         if receipt["resident_chunks"] != len(resident):
             raise ValueError(f"批次 {batch_id} 的驻留块数不符")
+        phase = canonical["schedule"]["slices"][0]["phase"]
+        for role, values in sorted(by_role.items()):
+            role_rows.append(dict(batch=batch_id, phase=phase, role=role,
+                                  requested_bytes=values["requested"], hit_bytes=values["hit"],
+                                  miss_requested_bytes=values["requested"] - values["hit"],
+                                  fill_bytes=values["fill"]))
         rows.append({"batch": batch_id, "phase": canonical["schedule"]["slices"][0]["phase"],
                      "expert_overlap_prev": len(experts & previous_experts),
                      "selected_experts": len(experts), "requested_bytes": hit + miss,
@@ -85,19 +92,23 @@ def inspect(run: Path, scenario: str = "weights-hbf-staged") -> list[dict]:
                      "expert_fill_bytes": by_role.get("moe/routed_expert_weights", {}).get("fill", 0),
                      "head_fill_bytes": by_role.get("lm_head/read", {}).get("fill", 0)})
         previous_experts = experts
-    return rows
+    return rows, role_rows
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--roles-out", type=Path, required=True)
     args = parser.parse_args()
-    rows = inspect(args.run)
-    with args.out.open("x", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
+    rows, roles = inspect(args.run)
+    if args.out.exists() or args.roles_out.exists():
+        raise FileExistsError("cache audit output already exists")
+    for path, table in ((args.out, rows), (args.roles_out, roles)):
+        with path.open("x", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(table[0]))
+            writer.writeheader()
+            writer.writerows(table)
     print(args.out.resolve())
 
 

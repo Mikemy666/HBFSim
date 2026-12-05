@@ -102,6 +102,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model-metadata", type=Path, default=ROOT / "data/moe/raw/qwen3_235b_fp8_metadata")
     parser.add_argument("--layers", type=int, default=2, help="first N layers; fewer than 94 is a depth ablation")
     parser.add_argument("--decode-steps", type=int, default=4, help="decode prefix after the complete prefill")
+    parser.add_argument("--route-mode", choices=("real", "fixed", "shuffled"), default="real",
+                        help="transform decode routes only; prefill remains unchanged")
+    parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=list(SCENARIOS))
     parser.add_argument("--system", type=Path, default=ROOT / "configs/systems/server-hbm128-hbf512.cfg")
     parser.add_argument("--overlay", type=Path, action="append", default=[])
@@ -132,6 +135,11 @@ def main(argv: list[str] | None = None) -> int:
     model = build_model(config, index, audit, layers=args.layers)
     sample = parse_routing(args.input, request_id="sample_0", num_layers=config["num_hidden_layers"],
                            num_experts=config["num_experts"], top_k=config["num_experts_per_tok"])
+    from workloads.moe.qwen.route_transform import transform
+    # Shuffle only the simulated prefix, so each comparison preserves its multiset.
+    sample = replace(sample, records=tuple(r for r in sample.records
+                     if r.phase == "prefill" or r.phase_token_index < args.decode_steps))
+    sample = transform(sample, args.route_mode, args.seed)
     requests, router = build_traces(sample, model, decode_steps=args.decode_steps)
     run_config = default_run_config(timing="roofline", prefetch_depth=0,
                                     peak_tflops=DEFAULT_PEAK_TFLOPS if args.peak_tflops is None else args.peak_tflops,
@@ -159,6 +167,7 @@ def main(argv: list[str] | None = None) -> int:
         "source_modules": [artifact(path) for path in sources],
         "scenarios": args.scenarios, "original_layers": sample.num_layers, "simulated_layers": args.layers,
         "activation_coverage": args.activation_coverage,
+        "route_mode": args.route_mode, "seed": args.seed,
         "prefill_tokens": sample.prefill_tokens, "decode_steps": args.decode_steps,
         "assumptions": {
             "compute": "ServeLoop roofline; default H100 SXM BF16 peak reference; not measured FP8 kernels",

@@ -164,3 +164,20 @@ add_test(
     "${CMAKE_SOURCE_DIR}/tests/python/test_address_heatmap_interop.py"
     --emitter "$<TARGET_FILE:address_heatmap_test>"
 )
+
+add_test(
+  NAME qwen_pattern_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_patterns.py"
+)
+add_test(
+  NAME qwen_route_transform_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_route_transform.py"
+)
+
+add_test(
+  NAME qwen_pattern_metrics_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_pattern_metrics.py"
+)

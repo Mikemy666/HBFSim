@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 import hashlib
 import json
 from pathlib import Path
@@ -46,6 +47,11 @@ def audit_run(run: Path, raw: Path) -> dict:
                            top_k=model["layers"][0]["top_k"])
     if hashlib.sha256(raw.read_bytes()).hexdigest() != workflow["raw_source"]["sha256"]:
         raise ValueError("raw routing input changed")
+    if workflow.get("route_mode", "real") != "real":
+        from workloads.moe.qwen.route_transform import transform
+        sample = replace(sample, records=tuple(r for r in sample.records
+                         if r.phase == "prefill" or r.phase_token_index < workflow["decode_steps"]))
+        sample = transform(sample, workflow["route_mode"], workflow["seed"])
     expected = {(row.model_token_index, row.layer_id): tuple(row.expert_ids)
                 for row in sample.records if row.layer_id < len(model["layers"])}
     archived = read(run / "inputs/router.json")["decisions"]
