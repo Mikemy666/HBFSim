@@ -32,7 +32,7 @@ def artifact(path: Path) -> dict:
 
 def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: list[Path],
                  model, requests, router, run_config: dict, cache_bytes: int, chunk_bytes: int,
-                 coverage_config: dict | None = None) -> dict:
+                 coverage_config: dict | None = None, physical_heatmap_bins: int = 0) -> dict:
     """Reuse the scheduler, physical remapper, bounded cache and session runtime."""
     if scenario not in SCENARIOS:
         raise ValueError(f"unsupported scenario: {scenario}")
@@ -83,7 +83,10 @@ def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: 
               f"{completion['blocking_finish_ns'] / 1e6:.3f} ms", flush=True)
 
     executor = HbfSimExecutor(simulator_path=simulator, system_config_paths=system_paths,
-                              placement=placement, on_batch_completed=archive)
+                              placement=placement, on_batch_completed=archive,
+                              hbf_physical_heatmap=(output / "physical_heatmap.jsonl"
+                                  if physical_heatmap_bins else None),
+                              hbf_physical_heatmap_bins=physical_heatmap_bins)
     try:
         result = ServeLoopEngine(models=models, request_trace=requests, compiler=compiler,
                                  executor=executor, policy=policy).run()
@@ -105,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--route-mode", choices=("real", "fixed", "shuffled"), default="real",
                         help="transform decode routes only; prefill remains unchanged")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--physical-heatmap-bins", type=int, default=0,
+                        help="opt-in physical HBF address heatmap; staged scenario only")
     parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=list(SCENARIOS))
     parser.add_argument("--system", type=Path, default=ROOT / "configs/systems/server-hbm128-hbf512.cfg")
     parser.add_argument("--overlay", type=Path, action="append", default=[])
@@ -121,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"ServeLoop checkout missing: {SERVELOOP_ROOT}; set SERVELOOP_ROOT")
     if len(set(args.scenarios)) != len(args.scenarios):
         parser.error("scenarios must be unique")
+    if args.physical_heatmap_bins < 0 or (args.physical_heatmap_bins and args.scenarios != ["weights-hbf-staged"]):
+        parser.error("physical heatmap requires nonnegative bins and staged scenario alone")
     from hbfsim.runner import prepare_output_directory
     from serveloop.io import run_config_from_dict
     from serveloop.run import DEFAULT_PEAK_TFLOPS, DEFAULT_EFFICIENCY, default_run_config
@@ -168,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
         "scenarios": args.scenarios, "original_layers": sample.num_layers, "simulated_layers": args.layers,
         "activation_coverage": args.activation_coverage,
         "route_mode": args.route_mode, "seed": args.seed,
+        "physical_heatmap_bins": args.physical_heatmap_bins,
         "prefill_tokens": sample.prefill_tokens, "decode_steps": args.decode_steps,
         "assumptions": {
             "compute": "ServeLoop roofline; default H100 SXM BF16 peak reference; not measured FP8 kernels",
@@ -186,7 +194,8 @@ def main(argv: list[str] | None = None) -> int:
         run_scenario(output=output / scenario, scenario=scenario, simulator=args.simulator.resolve(),
                      system_paths=paths, model=model, requests=requests, router=router, run_config=run_config,
                      cache_bytes=args.cache_bytes, chunk_bytes=args.chunk_bytes,
-                     coverage_config=config if args.activation_coverage == "model-derived" else None)
+                     coverage_config=config if args.activation_coverage == "model-derived" else None,
+                     physical_heatmap_bins=args.physical_heatmap_bins)
     write_summary(output)
     print(output.resolve())
     return 0

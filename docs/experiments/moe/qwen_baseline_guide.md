@@ -215,3 +215,46 @@ MPLCONFIGDIR=/tmp/hbfsim-mpl python3 reports/moe/qwen_patterns_system_plot.py \
 本轮未增加模拟器核心接口。尚未测量专家布局导致的 Plane 冲突；H1 仍需
 实际地址与资源事件关联。GPU 时间仍含 Roofline 假设，不能将表中批次时间
 当作硬件测量或完整 Qwen 的 TPOT。
+
+## H1 默认布局的物理读取负载审计
+
+ServeLoop 的 `HbfSimExecutor` 透传 `hbf_physical_heatmap` 与
+`hbf_physical_heatmap_bins` 至已有 `SimulationSession` 接口；默认关闭。
+需要同步提交相邻 ServeLoop checkout 的 `serveloop/hbfsim.py` 修改。
+本轮未修改 HBFSim 核心。
+
+```bash
+python3 workloads/moe/qwen/closed_loop.py --layers 16 --decode-steps 128 \
+  --scenarios weights-hbf-staged --cache-bytes 8589934592 \
+  --physical-heatmap-bins 1024 --out out/你自己命名的-h1
+python3 reports/moe/qwen_plane_load.py out/你自己命名的-h1 \
+  --out out/你自己命名的-h1/plane-analysis
+MPLCONFIGDIR=/tmp/hbfsim-mpl python3 reports/moe/qwen_plane_plot.py \
+  out/你自己命名的-h1/plane-analysis
+```
+
+完整运行在 `out/moe-h1-default-20261205/`。当前系统有 4 stacks ×
+16 channels × 1 die × 16 planes = 1024 Plane，1024 个等宽物理地址
+区间恰好与 Plane 边界一致；分析器拒绝将其他粒度冒充 Plane。
+逐批物理读取字节之和与 HBF 回执一致，129 批次无遗漏。
+路由、依赖和容量审计通过，开启热图的 `comparison.csv` 与原 8 GiB
+Real 基线逐字节相同；相关 CTest 12 项通过。
+
+`Measured in simulator`：Decode 累计物理读取字节的最大/平均资源负载比：
+
+| 资源 | 数量 | 最大/平均读取字节比 |
+| --- | ---: | ---: |
+| Stack | 4 | 1.000018 |
+| Channel | 64 | 1.009964 |
+| Die | 64 | 1.009964 |
+| Plane | 1024 | 1.011763 |
+
+这些是所有物理 HBF 读取的资源分布（包括映射元数据），不是专家单独的
+资源热度，也不是忙碌率。Plane 物理地址编号遵循设备的
+`bank_for_page` / `channel_for_page` 层级；逻辑页仍经过 host FTL 映射，
+没有将逻辑地址取模当成物理 Plane。
+
+现有热图提供每个批次结束时的区间字节增量，没有专家身份、逐 Plane
+忙碌区间或排队事件。默认布局未出现明显的累计读取字节集中，因此本轮
+没有据此实现布局优化；这不排除批次内部的瞬时竞争。共激活是否造成真实
+冲突、布局是否改善排队，仍未验证。

@@ -258,7 +258,18 @@ class QwenClosedLoopTests(unittest.TestCase):
             result = run_scenario(output=self.root / scenario, scenario=scenario, simulator=SIMULATOR,
                                   system_paths=[ROOT / "configs/systems/server-hbm128-hbf512.cfg"],
                                   model=self.model, requests=self.requests, router=self.router,
-                                  run_config=config, cache_bytes=512 * 1024**2, chunk_bytes=1024**2)
+                                  run_config=config, cache_bytes=512 * 1024**2, chunk_bytes=1024**2,
+                                  physical_heatmap_bins=1024 if scenario == "weights-hbf-staged" else 0)
+            if scenario == "weights-hbf-staged":
+                events = [json.loads(line) for line in
+                          (self.root / scenario / "physical_heatmap.jsonl").read_text().splitlines()]
+                self.assertEqual(events[0]["bins"], 1024)
+                for event in events[1:]:
+                    if event["kind"] == "batch":
+                        completion = json.loads((self.root / scenario / "batches" /
+                            f"{int(event['event']):04d}" / "completion.json").read_text())
+                        self.assertEqual(sum(event["read"]),
+                                         completion["device_delta"]["hbf"]["physical_read_bytes"])
             batches = result["serveloop"]["batches"]
             self.assertEqual(len(batches), 3)
             self.assertEqual([b["schedule"]["slices"][0]["context_tokens_before"] for b in batches], [0, 2, 3])
