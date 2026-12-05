@@ -15,6 +15,30 @@ def serial_edges(experts, origins, terminals, audit):
     return edges
 
 
+def miss_only_edges(experts, origins, transactions, audit):
+    """Join all HBM installs of the preceding actual miss expert, per layer."""
+    expert_ids={op.id for op in experts}
+    reads={r['transaction_id']:r['operation_id'] for r in origins if r['operation_id'] in expert_ids}
+    links={tx.id:reads[tx.dependencies[0]] for tx in transactions
+           if tx.target=='D2D_HBF_TO_HBM' and len(tx.dependencies)==1 and tx.dependencies[0] in reads}
+    installs={op.id:[] for op in experts}
+    for tx in transactions:
+        if tx.target=='HBM' and tx.op=='W':
+            owners={links[dep] for dep in tx.dependencies if dep in links}
+            if len(owners)>1:raise ValueError('install shared by expert operations')
+            if owners:installs[owners.pop()].append(tx.id)
+    previous={};edges={}
+    for op in experts:
+        own_reads=[tx for tx,owner in reads.items() if owner==op.id]
+        if not own_reads:continue
+        if not installs[op.id]:raise ValueError('miss expert has no HBM install')
+        layer=audit[op.id]['layer']
+        if layer in previous:
+            for tx in own_reads:edges[tx]=tuple(previous[layer])
+        previous[layer]=installs[op.id]
+    return edges
+
+
 class DiagnosticPlacement(ServeLoopPlacement):
     def __init__(self, *, issue_mode='concurrent', issue_batch=None, **kwargs):
         super().__init__(**kwargs)
@@ -32,12 +56,15 @@ class DiagnosticPlacement(ServeLoopPlacement):
         dependencies={}
         active=str(mapped.batch_id)==self.issue_batch
         if active and self.issue_mode=='serial':
-            dependencies=serial_edges(experts,origins,terminals,batch.audit)
-        transactions=tuple(replace(tx,dependencies=tuple(dict.fromkeys((*tx.dependencies,dependencies[tx.id]))))
+            dependencies={tx:(dep,) for tx,dep in serial_edges(experts,origins,terminals,batch.audit).items()}
+        if active and self.issue_mode=='miss-only':
+            dependencies=miss_only_edges(experts,origins,mapped.transactions,batch.audit)
+        transactions=tuple(replace(tx,dependencies=tuple(dict.fromkeys((*tx.dependencies,*dependencies[tx.id]))))
                            if tx.id in dependencies else tx for tx in mapped.transactions)
         receipt=dict(mapped.receipt)
         receipt['expert_issue_diagnostic']=dict(mode=self.issue_mode,selected_batch=self.issue_batch,
             active=active,added_edges=len(dependencies),
-            semantics='next expert HBF fills wait for previous expert HBM consumption completion, within layer',
+            semantics=('actual miss expert fills wait for prior miss expert HBM installs, within layer'
+                       if self.issue_mode=='miss-only' else 'next expert HBF fills wait for previous expert HBM consumption completion, within layer'),
             expert_ready=[dict(operation_id=op.id,object_id=op.object_id,transaction_id=terminals[op.id]) for op in experts])
         return replace(mapped,transactions=transactions,observe=observe if active else (),receipt=receipt)

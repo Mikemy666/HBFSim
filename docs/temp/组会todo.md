@@ -562,7 +562,6 @@ docs/experiments/
 -   [ ] 跨 Token 复用与缓存策略对照；
 -   [ ] Real / Fixed / Shuffled HBF 重放；
 -   [ ] Cross-Layer / Prefill--Decode 预测性分析；
--   [ ] 与 HBFWeave Ready-Plane 机制对照讨论。
 
 ### 本阶段不要求
 

@@ -442,3 +442,35 @@ python3 reports/moe/qwen_issue_compare.py \
 
 新增比较器测试覆盖目标批次不匹配与 placement 改变的拒绝行为；专家关系、
 汇总、issue 策略与比较器的 4 项定向 CTest 全部通过。此次未修改物理核心。
+
+## 仅实际 miss 专家装入串行的消融
+
+`--expert-issue miss-only` 只串联同层实际发出 HBF fill 的专家：下一 miss
+专家的 HBF read 等待上一 miss 专家**所有 HBM install write** 完成。
+缓存命中专家不加入链，专家消费 read 不是串行边界；原保守 `serial` 语义
+保持不变。实现从现有 HBF→D2D→HBM write 依赖图识别安装完成节点，
+不修改核心或缓存替换行为。每个下一专家 read 依赖上一专家的全部安装节点。
+
+复现沿用上一节两层第 1/4/16 步命令，指定 `--expert-issue miss-only`，
+三个步数参数保持一致；与对应 concurrent 组调用 `qwen_issue_compare.py`。
+实际新增目录为 `out/moe-issue-b{1,4,16}-miss-only-20261205/`，最终汇总
+在 `out/moe-issue-miss-only-20261205/`，`three_way.csv` 包含三种模式。
+
+| Decode 步 | Concurrent ms | 保守 Serial ms | Miss-only ms | Miss-only 相对默认变慢 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 0.361135 | 0.373556 | 0.374228 | 3.63% |
+| 4 | 0.356434 | 0.401771 | 0.388560 | 9.01% |
+| 16 | 0.238670 | 0.246050 | 0.238670 | 0% |
+
+`Measured in simulator`：三组都通过相同请求、路由、缓存状态、HBF 地址和
+字节、事务 payload 及前序批次回执的成对检查。Miss-only 分别改变
+57/114/0 个 HBF read 的依赖，第 16 步 TX 内容和 `comparison.csv` 与
+默认组完全相同。这验证单个实际 miss 时新策略没有添加无关消费依赖。
+第 1/4 步 HBF scheduler 等待工作量分别从 1275.05/2037.49 ms 降到
+779.24/300.88 ms，批次仍变慢。因此“减小竞争等待不等于缩短完成时间”
+在移除缓存命中消费串联后仍成立，但范围仅限本请求的两层选定步骤。
+
+第 1 步 Miss-only 略慢于保守 Serial，依赖约束减少不保证共享资源的贪心
+排程耗时单调改善。不能将两种串行时间直接相减，当成缓存命中依赖的独立
+因果贡献。Miss-only 仍串联完整 HBF→HBM 装入，包含链路和安装服务，
+不是纯 NAND-only 干预。相关闭环、策略和比较器 4 项定向 CTest 通过。

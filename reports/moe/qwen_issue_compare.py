@@ -21,7 +21,8 @@ def compare(left,right,batch):
         raise ValueError('placement differs')
     for key in ('raw_source','simulator','system_configs','simulated_layers','decode_steps','resource_batch','issue_batch'):
         if a[key]!=b[key]:raise ValueError('uncontrolled workflow difference: '+key)
-    if (a['expert_issue'],b['expert_issue'])!=('concurrent','serial'):raise ValueError('expected concurrent then serial')
+    if a['expert_issue']!='concurrent' or b['expert_issue'] not in ('serial','miss-only'):
+        raise ValueError('expected concurrent then serial or miss-only')
     for name in ('model','requests','router','run_config'):
         if read(left,f'inputs/{name}.json')!=read(right,f'inputs/{name}.json'):raise ValueError('input difference: '+name)
     rows=[]
@@ -44,7 +45,7 @@ def compare(left,right,batch):
                 if x['target']!='HBF_LOGICAL' or x['op']!='R':raise ValueError('unexpected dependency intervention')
                 if not set(x['deps'].split(','))<=set(y['deps'].split(',')):raise ValueError('original dependency removed')
         if index!=int(batch) and changed:raise ValueError('intervention changed earlier batch')
-        for mode,root in [('concurrent',left),('serial',right)]:
+        for mode,root in [('concurrent',left),(b['expert_issue'],right)]:
             c=read(root,prefix+'completion.json')
             if c['result']!='pass':raise ValueError('physical execution failed')
             if index!=int(batch):
@@ -60,7 +61,7 @@ def compare(left,right,batch):
             origins=read(root,prefix+'remap.json')['hbf_read_origins']
             expert_origins=[r for r in origins if r['operation_id'] in expert_ops]
             last=max(timings[r['transaction_id']]['finish_ns'] for r in entries)
-            rows.append(dict(mode=mode,changed_dependency_transactions=changed if mode=="serial" else 0,batch=int(batch),
+            rows.append(dict(mode=mode,changed_dependency_transactions=changed if mode!="concurrent" else 0,batch=int(batch),
                              hbf_read_bytes=c['by_target']['HBF_LOGICAL']['bytes'],
                              selected_experts=len(entries),experts_with_hbf_fill=len({r['object_id'] for r in expert_origins}),
                              expert_hbf_fill_bytes=sum(r['bytes'] for r in expert_origins),
@@ -80,7 +81,7 @@ def main():
         w=csv.DictWriter(stream,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
     write_json(args.out/'manifest.json',dict(inputs=[artifact(p/'workflow.json') for p in (args.concurrent,args.serial)],
                classification='Measured in simulator',checks='identical logical inputs, cache state, traffic and transaction payloads; only HBF read dependency additions',
-               semantics='next expert fill waits for prior expert HBM consumption completion within layer; not pure NAND-only serialization',
+               semantics=json.loads((args.serial/'workflow.json').read_text())['expert_issue'],
                boundary='waiting work is summed across requests; batch duration is modeled, not measured GPU TPOT'))
 
 
