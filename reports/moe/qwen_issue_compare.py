@@ -19,10 +19,10 @@ def compare(left,right,batch):
         raise ValueError('requires staged scenario alone')
     if read(left,'weights-hbf-staged/placement.json')!=read(right,'weights-hbf-staged/placement.json'):
         raise ValueError('placement differs')
-    for key in ('raw_source','simulator','system_configs','simulated_layers','decode_steps','resource_batch','issue_batch'):
+    for key in ('raw_source','simulator','system_configs','simulated_layers','decode_steps','issue_batch'):
         if a[key]!=b[key]:raise ValueError('uncontrolled workflow difference: '+key)
-    if a['expert_issue']!='concurrent' or b['expert_issue'] not in ('serial','miss-only'):
-        raise ValueError('expected concurrent then serial or miss-only')
+    if a['expert_issue']!='concurrent' or b['expert_issue'] not in ('serial','miss-only','window-2','window-4'):
+        raise ValueError('expected concurrent then an issue intervention')
     for name in ('model','requests','router','run_config'):
         if read(left,f'inputs/{name}.json')!=read(right,f'inputs/{name}.json'):raise ValueError('input difference: '+name)
     rows=[]

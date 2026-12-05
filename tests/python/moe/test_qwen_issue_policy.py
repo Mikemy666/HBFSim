@@ -21,6 +21,20 @@ class IssuePolicyTests(unittest.TestCase):
         audit={x:dict(layer=l) for x,l in (('a',0),('hit',0),('b',0),('c',1))}
         self.assertEqual(miss_only_edges(experts,origins,tx,audit),{'bread':('a0','a1')})
         self.assertEqual(miss_only_edges(experts[:2],origins,tx,audit),{})
+        self.assertEqual(miss_only_edges(experts,origins,tx,audit,window=2),{})
+
+    def test_window_uses_fixed_lanes_and_waits_all_install_fragments(self):
+        experts=[SimpleNamespace(id=str(i)) for i in range(5)]
+        origins=[dict(operation_id=op.id,transaction_id=op.id+'r') for op in experts]
+        tx=[]
+        for op in experts:
+            tx.append(SimpleNamespace(id=op.id+'link',target='D2D_HBF_TO_HBM',op='R',dependencies=(op.id+'r',)))
+            tx.append(SimpleNamespace(id=op.id+'write',target='HBM',op='W',dependencies=(op.id+'link',)))
+        audit={op.id:dict(layer=0) for op in experts}
+        self.assertEqual(miss_only_edges(experts,origins,tx,audit,2),
+                         {'2r':('0write',),'3r':('1write',),'4r':('2write',)})
+        self.assertEqual(miss_only_edges(experts,origins,tx,audit,4),{'4r':('0write',)})
+        with self.assertRaises(ValueError):miss_only_edges(experts,origins,tx,audit,0)
 
     def test_layer_boundaries_cache_hits_and_multiple_fill_chunks(self):
         experts=[SimpleNamespace(id=x) for x in ('a','b','c','d')]

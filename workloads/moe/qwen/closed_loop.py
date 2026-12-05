@@ -110,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--route-mode", choices=("real", "fixed", "shuffled"), default="real",
                         help="transform decode routes only; prefill remains unchanged")
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--expert-issue", choices=("concurrent", "serial", "miss-only"), default="concurrent")
+    parser.add_argument("--expert-issue", choices=("concurrent", "serial", "miss-only", "window-2", "window-4"), default="concurrent")
     parser.add_argument("--issue-batch", help="batch for issue diagnostic and expert completion observation")
     parser.add_argument("--resource-batch", help="native batch ID to trace; 0 prefill, 1 first decode")
     parser.add_argument("--resource-events", action="store_true", help="opt-in full HBF resource spans; small probes only")
