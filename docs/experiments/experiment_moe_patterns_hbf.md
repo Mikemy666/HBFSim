@@ -302,3 +302,113 @@ python3 reports/moe/qwen_multirequest.py data/moe/raw/你自己命名的-set \
 `python3 reports/moe/qwen_multirequest.py data/moe/raw/Qwen/Qwen3-235B-A22B-FP8 --out out/新目录`。
 旧的 data/moe/raw/0.json 已移动，后续单请求运行需显式传入新路径。
 本轮尚未对新增请求运行 HBF 对照；磁盘剩余空间有限，未启动大规模重放。
+
+## 新任务 HBF 小规模对照
+
+选择预选集合中 computer_security/1471 与 livecodebench/execution/0，
+各执行两层、完整 Prefill、16 步 Decode，固定 8 GiB、1 MiB 块，Real 与
+Shuffled(seed=1) 在同一 16 步前缀比较。四组均通过路由多重集、配置、
+依赖、容量、装入字节及独立 LRU 审计。
+
+| 任务 | Real / Shuffled 专家命中率 | 两组相同 HBF fill B |
+| --- | ---: | ---: |
+| computer_security/1471 | 89.453% | 526606336 |
+| livecodebench/execution/0 | 98.438% | 89161728 |
+
+`Measured in simulator`：每组有 32 个 Token×层集合，打乱改变 27 个位置，
+但读取量不变，模拟批次时间仅有极小差异。较小工作集和高缓存命中下未观察
+到顺序的流量收益。这与原 16 层实验范围不同，不能用来声称任务本身决定
+顺序是否重要；下一步应在相同层数、长度、容量下比较。
+输出：`out/moe-newtask-{0,1}-{real,shuffled}-20261205/`，审计汇总：
+`out/moe-newtask-security-comparison-20261205/`、
+`out/moe-newtask-code-comparison-20261205/`。
+
+存储维护：经用户授权，旧全事件探针原始 JSONL 已删除；保留同目录
+`resource_events.jsonl.gz` 与 `resource_events.jsonl.gz.verification.json`。
+删除前重新验证解压 SHA256 与原文件一致；此前分析 CSV 均保留。
+
+
+## 新任务对齐规模的 HBF 验证
+
+将 computer_security/1471 与 livecodebench/execution/0 对齐至原基线的
+16 层、128 步 Decode、8 GiB、1 MiB 块，完整执行各自 Prefill。
+每请求 Real/Shuffled(seed=1) 仅改变 Decode 集合顺序。四组均完成，
+成对路由、配置、依赖、容量和独立 LRU 审计通过。
+
+| 请求 | 路由 | 专家字节命中率 | HBF fill GiB | 平均 Decode 批次 ms |
+| --- | --- | ---: | ---: | ---: |
+| computer_security/1471 | Real | 49.63% | 146.002 | 1.68718 |
+| computer_security/1471 | Shuffled | 31.35% | 198.671 | 2.12256 |
+| livecodebench/execution/0 | Real | 57.29% | 124.116 | 1.51190 |
+| livecodebench/execution/0 | Shuffled | 33.86% | 191.628 | 2.06451 |
+
+`Measured in simulator`：在这两个新增请求的对齐配置下，原始时间顺序
+均减少了 HBF 读取并提高缓存命中。此前两层小实验的无差异没有在本配置
+重现，说明工作集/容量和执行范围必须纳入结论。每个新增请求仅一个打乱
+种子，各任务仅一个 HBF 请求，不能声称任务总体规律或独立请求预测泛化。
+Prefill 长度保留原值，跨任务差异不能只归因任务标签。
+
+完整运行目录 `out/moe-aligned-task{0,1}-{real,shuffled}-20261205/`；
+最终审计和 CSV 位于 `out/moe-aligned-security-analysis-20261205/` 与
+`out/moe-aligned-code-analysis-20261205/`。复现沿用 closed_loop，分别
+传入新任务的 `--input`，指定 `--layers 16 --decode-steps 128
+--cache-bytes 8589934592 --chunk-bytes 1048576 --route-mode real|shuffled
+--seed 1 --scenarios weights-hbf-staged`，使用新的输出目录。
+
+
+## 独立请求的固定热专家集合迁移
+
+每任务两请求互换训练/测试方向，源请求完整 Decode 热度生成固定候选，
+在另一请求完整 Decode 评估；每层专家身份独立，候选不使用目标热度。
+Top-16 的双向层平均覆盖率：代数 40.11%、安全 33.69%、代码 46.88%；
+均匀选 16/128 专家的覆盖期望为 12.5%。目标自身完整热度候选仅作为
+未来信息上界，分别约 57.22%、56.45%、55.83%，不可用于在线选候选。
+
+`Derived from trace`：热集合可部分迁移，但覆盖低于目标自身热集合；每任务
+仅两请求，不能声称总体泛化。源完整 Decode 在目标之前可用是部署假设，
+这不是单请求 Prefill 预测，也不是跨请求条件模型训练验证或 HBF 缓存收益。
+输出：[迁移统计](../../out/moe-request-transfer-20261205/task_summary.csv)，
+入口 `reports/moe/qwen_request_transfer.py DATASET --out out/新目录`。
+新增测试使用互不重叠的源/目标热度，验证不从目标选择候选。
+
+
+## 跨任务固定热集合迁移
+
+六条请求的全部 30 个有向独立配对，保持源请求训练、目标请求评估。
+以下为 Top-16 候选的目标激活覆盖率，行是训练任务、列是评估任务：
+
+| 源 → 目标 | 代数 | 安全 | 代码 |
+| --- | ---: | ---: | ---: |
+| 代数 | 40.11% | 11.61% | 18.04% |
+| 安全 | 11.58% | 33.69% | 26.82% |
+| 代码 | 17.52% | 26.32% | 46.88% |
+
+`Derived from trace`：同任务只使用不同请求，两个方向；跨任务各四个请求
+方向。六请求、94 层、三种候选大小共 8460 行，核验无自身训练评估配对。
+均匀 Top-16 的期望为 12.5%；代数与安全相互迁移低于该期望，固定热集合
+并非普遍有利。每任务仅两请求且 Prefill/内容不同，不将差异解释为纯任务
+标签因果效应。候选仅从源完整 Decode 得到，目标自身热度只是离线上界。
+这不是系统缓存准入或预取收益，也不是跨请求条件模型验证。
+
+输出：[任务迁移矩阵原始表](../../out/moe-task-transfer-20261205/task_summary.csv)、
+[逐层配对](../../out/moe-task-transfer-20261205/transfer_by_layer.csv)。
+复现继续使用 `reports/moe/qwen_request_transfer.py DATASET --out out/新目录`，
+现默认输出所有不同请求的配对；此前同任务结果目录保留不覆盖。
+
+
+## 逐目标请求迁移差异复核
+
+六个目标分别比较一个同任务来源与四个跨任务来源的层平均 Top-16 覆盖率。
+六个目标的同任务来源覆盖都更高，差值为 9.07–27.63 个百分点；这避免了
+只看任务均值掩盖单个目标方向。但来源数不同、请求也少，仍不做显著性或
+任务因果推断。尚未将热集合固定驻留到 HBM，不能称为缓存策略收益。
+
+[任务矩阵图](../../out/moe-task-transfer-20261205/plots/fig_task_transfer.png)、
+[逐目标图](../../out/moe-task-transfer-20261205/plots/fig_target_transfer.png)、
+[逐目标原始值](../../out/moe-task-transfer-20261205/plots/target_comparison.csv)。
+绘图入口 `reports/moe/qwen_transfer_plot.py INPUT --out NEW_OUTPUT`。
+
+截至当前：必做画像、至少一项 HBF 扩展、受控路由、报告已交付；补充阶段/
+跨层/跨 Token/独立请求热集合分析已完成。剩余实质缺口是同容量缓存准入
+对照、布局反事实、跨请求条件模型泛化、预取时限和新任务多种子。现有数据
+最支持优先做固定容量的缓存准入实验，不继续以等待工作量下降替代性能收益。
