@@ -13,6 +13,12 @@ from workloads.moe.qwen.closed_loop import artifact,write_json
 def compare(left,right,batch):
     def read(root,name):return json.loads((root/name).read_text())
     a=read(left,'workflow.json');b=read(right,'workflow.json')
+    if a['issue_batch']!=batch or b['issue_batch']!=batch:
+        raise ValueError('requested batch differs from intervention batch')
+    if a['scenarios']!=['weights-hbf-staged'] or b['scenarios']!=['weights-hbf-staged']:
+        raise ValueError('requires staged scenario alone')
+    if read(left,'weights-hbf-staged/placement.json')!=read(right,'weights-hbf-staged/placement.json'):
+        raise ValueError('placement differs')
     for key in ('raw_source','simulator','system_configs','simulated_layers','decode_steps','resource_batch','issue_batch'):
         if a[key]!=b[key]:raise ValueError('uncontrolled workflow difference: '+key)
     if (a['expert_issue'],b['expert_issue'])!=('concurrent','serial'):raise ValueError('expected concurrent then serial')
@@ -40,15 +46,24 @@ def compare(left,right,batch):
         if index!=int(batch) and changed:raise ValueError('intervention changed earlier batch')
         for mode,root in [('concurrent',left),('serial',right)]:
             c=read(root,prefix+'completion.json')
+            if c['result']!='pass':raise ValueError('physical execution failed')
             if index!=int(batch):
                 other=read(right if root==left else left,prefix+'completion.json')
                 if c!=other:raise ValueError('earlier execution changed')
                 continue
             timings={r['id']:r for r in c['observed_timings']}
             entries=read(root,prefix+'remap.json')['expert_issue_diagnostic']['expert_ready']
+            canonical=read(root,prefix+'canonical.json')
+            expert_ops={op['id'] for op in canonical['operations'] if op['role']=='moe/routed_expert_weights'}
+            if {r['operation_id'] for r in entries}!=expert_ops:
+                raise ValueError('expert ready observations incomplete')
+            origins=read(root,prefix+'remap.json')['hbf_read_origins']
+            expert_origins=[r for r in origins if r['operation_id'] in expert_ops]
             last=max(timings[r['transaction_id']]['finish_ns'] for r in entries)
             rows.append(dict(mode=mode,changed_dependency_transactions=changed if mode=="serial" else 0,batch=int(batch),
                              hbf_read_bytes=c['by_target']['HBF_LOGICAL']['bytes'],
+                             selected_experts=len(entries),experts_with_hbf_fill=len({r['object_id'] for r in expert_origins}),
+                             expert_hbf_fill_bytes=sum(r['bytes'] for r in expert_origins),
                              batch_elapsed_ns=c['blocking_finish_ns']-c['batch_origin_ns'],
                              last_expert_consumption_ready_ns=last-c['batch_origin_ns'],
                              scheduler_queue_wait_work_ns=c['device_delta']['hbf']['stage_work']['scheduler_queue_wait_work_ns']))

@@ -211,3 +211,9 @@ add_test(
   COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
     -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_issue_policy.py"
 )
+
+add_test(
+  NAME qwen_issue_compare_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_issue_compare.py"
+)
