@@ -933,7 +933,7 @@ PhysicalCompletion SimulationSession::issue_non_hbm_memory(
                 AddressSpace::Logical :
                 transaction.target == SimulationTarget::HbfStatic ?
                     AddressSpace::Static : AddressSpace::Physical,
-            .trace = config_.trace,
+            .trace = resource_trace_active_ ? TraceConfig{TraceMode::Full, true} : config_.trace,
             .arrival_ns = ready_ns,
             .addr = transaction.addr,
             .bytes = transaction.bytes,
@@ -1078,6 +1078,7 @@ SimulationBatchResult SimulationSession::run_request_stream(
     const std::function<SimulationTransaction()>& next,
     const std::function<void()>& rewind, const SimulationBatchOptions& options) {
     if (failed_ || drained_) throw std::runtime_error("stream requires an active session");
+    if (config_.hbf_resource_sink) throw SimulationInputError("resource events require transaction-DAG batches");
     const auto final="replay/"+std::to_string(phase)+"/complete";
     if (count>25000000 || batch_id!=std::to_string(phase) || batch_ids_.contains(batch_id) ||
         options.record_completions || !options.observe.empty() ||
@@ -1114,6 +1115,7 @@ SimulationBatchResult SimulationSession::run_live_request_stream(
     const std::function<std::optional<SimulationTransaction>()>& next,
     const SimulationBatchOptions& options) {
     if (failed_ || drained_) throw std::runtime_error("stream requires an active session");
+    if (config_.hbf_resource_sink) throw SimulationInputError("resource events require transaction-DAG batches");
     const auto final="replay/"+std::to_string(phase)+"/complete";
     if (batch_id!=std::to_string(phase) || batch_ids_.contains(batch_id) ||
         options.record_completions || !options.observe.empty() ||
@@ -1382,6 +1384,8 @@ SimulationBatchResult SimulationSession::run_batch(
     SimulationBatchResult result;
     result.device_before = device_before;
     result.batch_id = std::move(batch_id);
+    resource_trace_active_ = config_.hbf_resource_sink && (!config_.hbf_resource_batch ||
+        *config_.hbf_resource_batch == result.batch_id);
     result.sequence = next_sequence_;
     result.transactions = transactions.size();
     result.dependency_edges = dependency_edges;
@@ -1441,6 +1445,8 @@ SimulationBatchResult SimulationSession::run_batch(
                                                PhysicalCompletion completion) {
         const auto& transaction = transactions[index];
         record_memory(result, transaction.target, transaction.op, completion);
+        if (resource_trace_active_ && completion.tier == Tier::HBF)
+            config_.hbf_resource_sink(result.batch_id, completion);
         const auto finish_ns = completion.finish_ns;
         observe_timing(index, completion.start_ns, finish_ns);
         if (options.record_completions) {

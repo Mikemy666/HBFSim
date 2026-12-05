@@ -32,7 +32,7 @@ def artifact(path: Path) -> dict:
 
 def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: list[Path],
                  model, requests, router, run_config: dict, cache_bytes: int, chunk_bytes: int,
-                 coverage_config: dict | None = None, physical_heatmap_bins: int = 0) -> dict:
+                 coverage_config: dict | None = None, physical_heatmap_bins: int = 0, resource_events: bool = False, resource_batch: str | None = None) -> dict:
     """Reuse the scheduler, physical remapper, bounded cache and session runtime."""
     if scenario not in SCENARIOS:
         raise ValueError(f"unsupported scenario: {scenario}")
@@ -86,7 +86,9 @@ def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: 
                               placement=placement, on_batch_completed=archive,
                               hbf_physical_heatmap=(output / "physical_heatmap.jsonl"
                                   if physical_heatmap_bins else None),
-                              hbf_physical_heatmap_bins=physical_heatmap_bins)
+                              hbf_physical_heatmap_bins=physical_heatmap_bins,
+                              hbf_resource_events=output / "resource_events.jsonl" if resource_events else None,
+                              hbf_resource_batch=resource_batch)
     try:
         result = ServeLoopEngine(models=models, request_trace=requests, compiler=compiler,
                                  executor=executor, policy=policy).run()
@@ -108,6 +110,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--route-mode", choices=("real", "fixed", "shuffled"), default="real",
                         help="transform decode routes only; prefill remains unchanged")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--resource-batch", help="native batch ID to trace; 0 prefill, 1 first decode")
+    parser.add_argument("--resource-events", action="store_true", help="opt-in full HBF resource spans; small probes only")
     parser.add_argument("--physical-heatmap-bins", type=int, default=0,
                         help="opt-in physical HBF address heatmap; staged scenario only")
     parser.add_argument("--scenarios", nargs="+", choices=SCENARIOS, default=list(SCENARIOS))
@@ -124,6 +128,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if not (SERVELOOP_ROOT / "serveloop/__init__.py").is_file():
         parser.error(f"ServeLoop checkout missing: {SERVELOOP_ROOT}; set SERVELOOP_ROOT")
+    if args.resource_batch is not None:
+        if not args.resource_events:
+            parser.error("resource-batch requires resource-events")
+        if args.resource_batch not in {str(i) for i in range(args.decode_steps + 1)}:
+            parser.error("resource-batch must identify a simulated batch")
     if len(set(args.scenarios)) != len(args.scenarios):
         parser.error("scenarios must be unique")
     if args.physical_heatmap_bins < 0 or (args.physical_heatmap_bins and args.scenarios != ["weights-hbf-staged"]):
@@ -176,6 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         "activation_coverage": args.activation_coverage,
         "route_mode": args.route_mode, "seed": args.seed,
         "physical_heatmap_bins": args.physical_heatmap_bins,
+        "resource_events": args.resource_events, "resource_batch": args.resource_batch,
         "prefill_tokens": sample.prefill_tokens, "decode_steps": args.decode_steps,
         "assumptions": {
             "compute": "ServeLoop roofline; default H100 SXM BF16 peak reference; not measured FP8 kernels",
@@ -195,7 +205,7 @@ def main(argv: list[str] | None = None) -> int:
                      system_paths=paths, model=model, requests=requests, router=router, run_config=run_config,
                      cache_bytes=args.cache_bytes, chunk_bytes=args.chunk_bytes,
                      coverage_config=config if args.activation_coverage == "model-derived" else None,
-                     physical_heatmap_bins=args.physical_heatmap_bins)
+                     physical_heatmap_bins=args.physical_heatmap_bins, resource_events=args.resource_events, resource_batch=args.resource_batch)
     write_summary(output)
     print(output.resolve())
     return 0

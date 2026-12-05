@@ -279,6 +279,9 @@ struct SimulationSessionConfig {
     std::shared_ptr<const host::HbfPersistentImage>
         initial_hbf_persistent_image;
     TraceConfig trace;
+    std::optional<std::string> hbf_resource_batch;
+    // Optional diagnostic sink; never participates in scheduling.
+    std::function<void(const std::string&, const PhysicalCompletion&)> hbf_resource_sink;
     // Optional physical-address heatmap over the HBF tier (0 = off). The
     // device records every media program and erase into it; the protocol
     // layer streams per-batch bin deltas for live wear/heat views.
@@ -416,6 +419,7 @@ public:
     [[nodiscard]] std::size_t resolvable_dependency_ids() const;
 
 private:
+    bool resource_trace_active_ = false;
     void census_transaction(SimulationBatchResult&, const SimulationTransaction&);
     void record_memory(SimulationBatchResult&, SimulationTarget, Op, const PhysicalCompletion&);
     std::uint64_t enqueue_hbm(const SimulationTransaction&, double ready_ns);

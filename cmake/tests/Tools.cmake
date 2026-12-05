@@ -187,3 +187,21 @@ add_test(
   COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
     -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_plane_load.py"
 )
+
+add_test(
+  NAME qwen_resource_events_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_resource_events.py"
+)
+
+add_test(
+  NAME qwen_expert_contention_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_expert_contention.py"
+)
+
+add_test(
+  NAME qwen_contention_summary_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_contention_summary.py"
+)

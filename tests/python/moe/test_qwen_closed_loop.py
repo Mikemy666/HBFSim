@@ -259,11 +259,28 @@ class QwenClosedLoopTests(unittest.TestCase):
                                   system_paths=[ROOT / "configs/systems/server-hbm128-hbf512.cfg"],
                                   model=self.model, requests=self.requests, router=self.router,
                                   run_config=config, cache_bytes=512 * 1024**2, chunk_bytes=1024**2,
-                                  physical_heatmap_bins=1024 if scenario == "weights-hbf-staged" else 0)
+                                  physical_heatmap_bins=1024 if scenario == "weights-hbf-staged" else 0,
+                                  resource_events=scenario == "weights-hbf-staged",
+                                  resource_batch="0" if scenario == "weights-hbf-staged" else None)
             if scenario == "weights-hbf-staged":
                 events = [json.loads(line) for line in
                           (self.root / scenario / "physical_heatmap.jsonl").read_text().splitlines()]
                 self.assertEqual(events[0]["bins"], 1024)
+                with (self.root / scenario / "resource_events.jsonl").open() as stream:
+                    header = json.loads(next(stream))
+                    self.assertEqual(header["schema"], "hbfsim.hbf_resource_events.v1")
+                    spans = [json.loads(line) for line in stream]
+                self.assertTrue(spans)
+                self.assertEqual({r["batch"] for r in spans}, {"0"})
+                remap = json.loads((self.root / scenario / "batches/0000/remap.json").read_text())
+                origins = {r["transaction_id"]: r for r in remap["hbf_read_origins"]}
+                self.assertTrue(all(r["transaction"] in origins for r in spans))
+                self.assertEqual(sum(r["bytes"] for r in origins.values()),
+                                 remap["policy_overhead"]["hbf_weight_fill_bytes"])
+                self.assertTrue(all(r["end_ns"] >= r["start_ns"] for r in spans))
+                self.assertTrue(any(r["category"] == "flash_array" for r in spans))
+                self.assertTrue(all(r["transaction"].startswith("mapped/") for r in spans))
+
                 for event in events[1:]:
                     if event["kind"] == "batch":
                         completion = json.loads((self.root / scenario / "batches" /

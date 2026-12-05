@@ -24,6 +24,7 @@ struct SessionProtocolOptions {
     // SimulationSessionConfig::hbf_physical_heatmap_bins.
     std::optional<std::string> hbf_physical_heatmap_path;
     std::optional<std::string> hbf_wear_output_prefix;
+    std::optional<std::string> hbf_resource_events_path;
     // Source-tree provenance echoed in the ready receipt.
     SourceProvenance source;
 };

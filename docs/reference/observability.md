@@ -370,3 +370,45 @@ layerN/pageP/hbf-writeback         logical HBF write
 These spans sit above the HBM and HBF physical devices. They should be used to
 check whether next-layer HBF latency is hidden by current-layer execution, D2D transfer, and HBM buffering
 rather than interpreted as internal SSD/NVMe protocol.
+
+### Opt-in HBF resource events
+
+`build/hbfsim --hbf-resource-events PATH` writes a separate JSONL diagnostic
+stream (schema `hbfsim.hbf_resource_events.v1`). Existing output paths are
+rejected. The default is disabled. Python callers pass
+`SimulationSession(hbf_resource_events=Path(...))`; ServeLoop forwards the same
+option through `HbfSimExecutor`.
+
+The header declares absolute simulation nanoseconds. Each span contains batch
+ID, native transaction ID, event name/category, resource entity, detail,
+`start_ns`, `end_ns`, and `physical_bytes`. These are existing native HBF
+completion spans; the option does not change scheduling or the batch receipt
+schema. Span names distinguish array service, subarray waiting, media-lane
+waiting, and other pipeline stages. `physical_bytes` may be zero for timing
+spans and must not be treated as a complete traffic ledger.
+
+Output order follows transaction completion processing, not global timestamp
+order. Sum queue durations as waiting work; compute the union of service
+intervals on the same resource for busy time. Parent transactions can cover
+many planes and metadata accesses. A transaction's start/finish alone cannot
+identify a plane stall or a GPU critical-path stall. The stream carries no
+expert IDs; semantic attribution belongs to the workload frontend.
+
+Full tracing can create several GiB even for a small Qwen prefill. Use small
+probes and streaming analysis before enabling it on a long run. Traces cover
+HBF completions submitted through the transaction-DAG execution path, not a
+general trace of checkpoint, recovery, peer, or terminal maintenance work.
+
+`--hbf-resource-batch ID` restricts resource tracing to one native DAG batch;
+Python uses `hbf_resource_batch="ID"`. It requires a resource-events output.
+The selected batch is traced in full; other batches execute normally without
+constructing diagnostic spans for this sink. The filter is a native batch ID,
+not a model token ID. Omitting it traces all DAG batches. Streaming replay
+batches reject resource tracing explicitly.
+
+ServeLoop remap receipts include `hbf_read_origins`: each workload-operation
+HBF logical read names its transaction ID, canonical operation ID, object ID,
+role, address and bytes. Cache hits emit no HBF fill read. This semantic table
+stays in frontend receipts and does not cross into the physical engine.
+Setup/migration reads without a canonical operation are not labeled by this
+field; consumers must check attribution completeness for their workload.

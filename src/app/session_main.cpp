@@ -136,6 +136,8 @@ struct SessionOptions {
     std::uint64_t initial_hbf_logical_pages = 0;
     std::optional<std::string> initial_hbf_persistent_image;
     std::optional<std::string> hbf_physical_heatmap;
+    std::optional<std::string> hbf_resource_events;
+    std::optional<std::string> hbf_resource_batch;
     std::optional<std::string> hbf_wear_output_prefix;
     std::uint64_t hbf_physical_heatmap_bins = 0;
 };
@@ -248,6 +250,12 @@ SessionOptions parse_args(int argc, char** argv) {
             options.initial_hbf_persistent_image = value;
         } else if (key == "hbf-wear-output-prefix") {
             options.hbf_wear_output_prefix = value;
+        } else if (key == "hbf-resource-batch") {
+            if (value.empty()) throw std::runtime_error(argument + " requires a batch ID");
+            options.hbf_resource_batch = value;
+        } else if (key == "hbf-resource-events") {
+            if (value.empty()) throw std::runtime_error(argument + " requires a path");
+            options.hbf_resource_events = value;
         } else if (key == "hbf-physical-heatmap") {
             if (value.empty()) {
                 throw std::runtime_error(argument + " requires a path");
@@ -262,6 +270,8 @@ SessionOptions parse_args(int argc, char** argv) {
                 "option is not owned by the simulator engine: " + argument);
         }
     }
+    if (options.hbf_resource_batch && !options.hbf_resource_events)
+        throw std::runtime_error("resource batch requires resource events output");
     if (options.system_configs.empty()) {
         throw std::runtime_error("at least one --system-config is required");
     }
@@ -372,6 +382,7 @@ int main(int argc, char** argv) {
             .initial_image = std::nullopt,
             .hbf_physical_heatmap_path = options.hbf_physical_heatmap,
             .hbf_wear_output_prefix = options.hbf_wear_output_prefix,
+            .hbf_resource_events_path = options.hbf_resource_events,
             .source = {},
         };
         if (options.initial_hbf_persistent_image) {
@@ -412,6 +423,7 @@ int main(int argc, char** argv) {
                 .mode = hbfsim::physical::TraceMode::Off,
                 .retain_completion_diagnostics = false,
             },
+            .hbf_resource_batch = options.hbf_resource_batch,
             .hbf_physical_heatmap_bins = static_cast<std::size_t>(
                 options.hbf_physical_heatmap_bins),
         };

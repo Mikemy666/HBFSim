@@ -258,3 +258,110 @@ Real 基线逐字节相同；相关 CTest 12 项通过。
 忙碌区间或排队事件。默认布局未出现明显的累计读取字节集中，因此本轮
 没有据此实现布局优化；这不排除批次内部的瞬时竞争。共激活是否造成真实
 冲突、布局是否改善排队，仍未验证。
+
+## 瞬时资源事件探针
+
+新增默认关闭的 `--resource-events`，通过 ServeLoop 透传至
+`SimulationSession(hbf_resource_events=...)`。要求同步使用支持该参数的
+ServeLoop 与 HBFSim；原有热图选项保持独立。
+
+```bash
+python3 workloads/moe/qwen/closed_loop.py --layers 1 --decode-steps 1 \
+  --scenarios weights-hbf-staged --resource-events --out out/你自己命名的-events
+python3 reports/moe/qwen_resource_events.py out/你自己命名的-events \
+  --out out/你自己命名的-events/resource-analysis
+```
+
+探针在 `out/moe-resource-probe-20261205-on/`，关闭观测的同输入对照在
+`out/moe-resource-probe-20261205-off/`。两组 `comparison.csv` 完全一致。
+一层、完整 25 Token Prefill 和一步 Decode 已产生约 3.5 GiB JSONL，
+故未直接扩展至 128 步。事件定义见
+[可观测性参考](../../reference/observability.md#opt-in-hbf-resource-events)。
+
+`span_work.csv` 按批次、资源和事件汇总次数及时间之和；
+`decode_array_busy.csv` 只对 Decode 的同一阵列资源服务区间取并集。
+Prefill 仅流式汇总工作量，不保留全部区间。资源粒度为 Subarray，不能
+将同 Plane 多个 Subarray 的忙碌时长直接相加后当成 Plane 利用率。
+`wait_subarray` 为实际阵列等待，但等待来自哪些专家、是否由共激活造成，
+仍需将前端操作与 native transaction ID 建立显式对应，不能仅凭等待量归因。
+
+`Measured in simulator`：该一步 Decode 记录到 12,806 个 `wait_subarray`
+区间，等待工作量之和约 236.262 ms；这是大量并行页请求的时长总和，
+不是该步延迟、GPU Stall 或关键路径占比。Decode 服务区间覆盖 1024 个
+Subarray 资源。当前探针证明可观测的瞬时阵列等待存在，尚未证明专家
+共激活是成因。MoE 与接口相关 CTest 13 项通过。
+
+## 专家事务关联与 Decode 批次筛选
+
+```bash
+python3 workloads/moe/qwen/closed_loop.py --layers 1 --decode-steps 1 \
+  --scenarios weights-hbf-staged --resource-events --resource-batch 1 \
+  --out out/你自己命名的-contention
+python3 reports/moe/qwen_expert_contention.py out/你自己命名的-contention \
+  --batch 1 --out out/你自己命名的-contention/analysis
+```
+
+本次结果在 `out/moe-expert-contention-20261205/`。原 Prefill 仍正常执行，
+但只为首个 Decode 生成资源事件。文件由全采样探针的约 3.5 GiB 降为
+约 67 MiB，`comparison.csv` 与关闭观测的相同输入完全一致。
+
+ServeLoop 的 `hbf_read_origins` 表将 canonical 操作/对象关联至实际 HBF
+读取事务；分析逐行核对操作身份、每条事件的事务归属及装入字节守恒。
+8 个选中专家中，5 个没有 HBF 装入，3 个分别装入 18,882,560 字节、
+各对应 19 个读取事务。命中专家不能被算作本批 HBF 竞争请求。
+
+`Derived from simulator resource events`：专家 Subarray 等待工作量中，
+与同专家服务重叠约 88.704 ms（37.54%），与其他专家服务重叠约
+147.558 ms（62.46%）。分母是当前批次专家请求的 Subarray 等待工作量，
+不是批次耗时、请求数或关键路径。分析按同一 Subarray 对等待/服务区间
+求交，检查服务区间不相交，并单列无法由记录服务覆盖的等待。
+
+这些是同资源时间重叠分解，并非反事实因果归因：并不能宣称分散布局能
+消除 62.46% 的延迟。页级 Subarray 并行、缓存过滤和请求调度都影响结果；
+当前仅有一层、一个 Decode Token，未验证其他层、容量或布局。
+元数据按 native span source 分类，其他权重角色和未覆盖等待单独报告。
+`expert_traffic.csv` 保存专家需求与实际 HBF 装入，
+`expert_wait_overlap.csv` 保存逐专家重叠类别及等待工作量。
+
+## 两层与不同 Decode 步的竞争探针
+
+进一步运行两层模型，在完整 Prefill 后分别执行到 Decode 1、4、16 步，
+每组仅采集其最后一批事件，容量保持默认 4 GiB、块大小 1 MiB。
+目录为 `out/moe-contention-2l-b{1,4,16}-20261205/`；逐组分析在 `analysis/`，
+跨探针汇总在 `out/moe-contention-probes-20261205/`。
+不同步的路由和缓存状态不同，这些是描述性样本，不是布局优化的成对对照。
+
+```bash
+python3 workloads/moe/qwen/closed_loop.py --layers 2 --decode-steps 16 \
+  --scenarios weights-hbf-staged --resource-events --resource-batch 16 \
+  --out out/你自己命名的-b16
+python3 reports/moe/qwen_expert_contention.py out/你自己命名的-b16 \
+  --batch 16 --out out/你自己命名的-b16/analysis
+python3 reports/moe/qwen_contention_summary.py \
+  out/moe-contention-2l-b1-20261205 out/moe-contention-2l-b4-20261205 \
+  out/moe-contention-2l-b16-20261205 --out out/你自己命名的-probe-summary
+MPLCONFIGDIR=/tmp/hbfsim-mpl python3 reports/moe/qwen_contention_plot.py \
+  out/你自己命名的-probe-summary
+```
+
+`Derived from simulator resource events`：
+
+| Decode 步 | 层 | 8 专家中发生 HBF 装入数 | Subarray 等待工作量 ms | 与其他专家服务重叠比例 |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 0 | 4 | 428.745 | 71.71% |
+| 1 | 1 | 1 | 22.782 | 0% |
+| 4 | 0 | 7 | 1222.963 | 81.95% |
+| 4 | 1 | 1 | 23.117 | 0% |
+| 16 | 0 | 1 | 31.301 | 0% |
+| 16 | 1 | 0 | 0 | 无分母 |
+
+第 16 步第 0 层约 0.026 ms 的等待未被当前批次记录服务覆盖，单列为
+`uncovered_work_ns`，没有强行归入专家。按完整对象身份区分专家，
+`expert_pair_overlap.csv` 另外区分同层其他专家与跨层专家；本次没有跨层
+专家服务重叠。所有专家等待的重叠类别之和均与记录等待工作量守恒。
+
+现有证据表明，同资源上的跨专家服务重叠在多个专家实际 HBF miss 时存在；
+缓存可将一些层或步骤的 HBF 专家请求减少到一个或零个，从而改变竞争形态。
+不能据此推断热度导致累计 Plane 热点，也不能将重叠百分比当作布局可消除
+的时间。默认映射已广泛条带化，下一步布局/调度机制实验需保持同一逻辑
+路由和缓存过滤后的需求，并比较关键路径与各资源等待，而非追求某一预设趋势。

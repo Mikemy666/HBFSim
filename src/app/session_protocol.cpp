@@ -2099,6 +2099,30 @@ int run_simulation_session(
             "simulation persistent-image provenance is malformed");
     }
     const auto session_config = config;
+    std::ofstream resource_stream;
+    if (options.hbf_resource_events_path) {
+        if (!config.enable_hbf) throw std::runtime_error("HBF resource events require HBF");
+        if (std::filesystem::exists(*options.hbf_resource_events_path))
+            throw std::runtime_error("HBF resource events output already exists");
+        resource_stream.open(*options.hbf_resource_events_path, std::ios::out | std::ios::trunc);
+        if (!resource_stream) throw std::runtime_error("cannot open HBF resource events");
+        resource_stream.exceptions(std::ios::badbit | std::ios::failbit);
+        resource_stream << "{\"schema\":\"hbfsim.hbf_resource_events.v1\",\"kind\":\"header\",\"time_basis\":\"absolute_simulation_ns\"}\n";
+        config.hbf_resource_sink = [&](const std::string& batch, const physical::PhysicalCompletion& completion) {
+            for (const auto& span : completion.spans) {
+                resource_stream << std::setprecision(17)
+                    << "{\"kind\":\"span\",\"batch\":\"" << json_escape(batch)
+                    << "\",\"transaction\":\"" << json_escape(completion.id)
+                    << "\",\"name\":\"" << json_escape(span.name)
+                    << "\",\"category\":\"" << json_escape(span.category)
+                    << "\",\"entity\":\"" << json_escape(span.entity)
+                    << "\",\"detail\":\"" << json_escape(span.detail)
+                    << "\",\"start_ns\":" << span.start_ns << ",\"end_ns\":" << span.end_ns
+                    << ",\"physical_bytes\":" << span.physical_bytes << "}\n";
+            }
+            resource_stream.flush();
+        };
+    }
     SimulationSession replay(std::move(config));
     const std::optional<std::string> wear_prefix = session_config.enable_hbf ?
         std::optional<std::string>{options.hbf_wear_output_prefix ?

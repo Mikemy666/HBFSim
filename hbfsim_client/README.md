@@ -82,3 +82,13 @@ local file that `SimulationSession.submit_binary` hands to the engine;
 bounded chunks. Both need the matching capability in the ready receipt and
 share the text path's receipt, clock and device checks. Formats and limits
 are in the [binary transactions guide](../docs/guides/binary-transactions.md).
+
+The optional `SimulationSession(..., hbf_resource_events=Path(...))` diagnostic
+exports native HBF resource spans to a new JSONL file. It is disabled by default;
+existing files are rejected. See the resource event contract in
+[observability](../docs/reference/observability.md#opt-in-hbf-resource-events).
+Use small probes: full resource traces can be much larger than batch receipts.
+
+Pass `hbf_resource_batch="1"` together with the events path to trace only native
+batch 1. This suppresses diagnostic construction in other DAG batches, retaining
+their execution and cache effects. The frontend must choose an existing batch ID.

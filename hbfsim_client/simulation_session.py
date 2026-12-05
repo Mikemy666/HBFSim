@@ -1328,6 +1328,8 @@ class SimulationSession:
         initial_hbf_logical_pages: int = 0,
         initial_hbf_persistent_image: Path | None = None,
         hbf_physical_heatmap: Path | None = None,
+        hbf_resource_events: Path | None = None,
+        hbf_resource_batch: str | None = None,
         hbf_wear_output_prefix: Path | None = None,
         hbf_physical_heatmap_bins: int = 0,
         read_timeout_s: float | None = None,
@@ -1559,6 +1561,12 @@ class SimulationSession:
                 "--initial-hbf-persistent-image",
                 str(persistent_artifact["path"]),
             ))
+        if hbf_resource_batch is not None:
+            if hbf_resource_events is None:
+                raise SimulationSessionError("resource batch requires resource events output")
+            command.extend(("--hbf-resource-batch", hbf_resource_batch))
+        if hbf_resource_events is not None:
+            command.extend(("--hbf-resource-events", str(Path(hbf_resource_events).resolve())))
         if hbf_wear_output_prefix is not None:
             command.extend(("--hbf-wear-output-prefix", str(Path(hbf_wear_output_prefix).resolve())))
         if hbf_physical_heatmap is not None:
