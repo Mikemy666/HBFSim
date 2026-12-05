@@ -523,4 +523,9 @@ python3 reports/moe/qwen_issue_compare.py \
 `python3 reports/moe/qwen_phase_similarity.py --out out/新目录` 输出统计和
 Prefill-only 候选，`reports/moe/qwen_phase_plot.py` 单独绘图。支持平均并列秩，
 零方差相关返回空值；候选边界并列按专家 ID 确定并记录。仅离线覆盖率，
-不新增预测器、预取或消费 Deadline 假设。跨层条件概率仍待完成。
+不新增预测器、预取或消费 Deadline 假设。跨层统计已补充，见最终报告。
+
+
+跨层 P4 入口：`reports/moe/qwen_cross_layer.py --out out/新目录`。
+训练/评估采用 Decode 前后各 64 步，输出条件激活概率和 held-out 覆盖率；
+`reports/moe/qwen_cross_layer_plot.py` 单独绘图。结果及边界见最终报告。

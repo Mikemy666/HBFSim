@@ -229,3 +229,15 @@ add_test(
   COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
     -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_phase_similarity.py"
 )
+
+add_test(
+  NAME qwen_cross_layer_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_cross_layer.py"
+)
+
+add_test(
+  NAME qwen_multirequest_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_multirequest.py"
+)

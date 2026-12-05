@@ -141,7 +141,7 @@ Plane 1.011763。它包含元数据等全部读取，不能称为专家独立热
 
 [Patterns behind Chaos，作者预印本 v5，§III](https://arxiv.org/html/2510.05497v5)
 区分时间相关与空间激活特征。本实验对应热度、跨 Token 复用、同 Token
-专家对；未完成跨层条件概率，仅补单请求跨阶段热度相关性，只是单模型单请求样本上的复现与扩展，
+专家对；已补单请求跨层条件概率与跨阶段热度相关性，只是单模型单请求样本上的复现与扩展，
 不是论文全部结论或系统加速的复现。
 
 [HBFWeave，v1，§III-A–C](https://arxiv.org/html/2611.39751v1)
@@ -170,7 +170,7 @@ python3 reports/moe/qwen_final_metrics.py out/moe-patterns-128-20261205 --out ou
 已完成：数据审计、P1/P2/P3、H2 容量与 H3 顺序对照、默认物理负载审计、
 竞争事件与发射诊断、原始结果索引和阶段总结。
 部分完成：H1（没有布局对照）、统一指标（无历史请求 P95）。
-未做：同容量新缓存策略、P4 跨层部分、预测器、预取收益、完整 GPU TPOT、跨请求推广。
+未做：同容量新缓存策略、P4 跨请求推广、预测器、预取收益、完整 GPU TPOT、跨请求推广。
 下一阶段先扩充请求/任务并验证缓存结果；再决定同容量准入策略对照。
 
 
@@ -196,9 +196,109 @@ CSV 与原结果逐字节一致；两份最终报告共 20 个本地链接全部
 候选字节预算按专家打包大小导出，是每层一次性候选集合大小，不是实际
 缓存占用或新增预取流量。另有使用完整 Decode 的未来热度集合覆盖上界，
 仅用于离线参考。以上没有消费 Deadline、Timely Recall 或仿真加速结论，
-不代表完整跨阶段专家对相关性复现；跨层条件概率仍未开展。
+不代表完整跨阶段专家对相关性复现；跨层条件概率现已补充，见下节。
 
 输出：[P4 CSV/清单](../../out/moe-p4-phase-20261205/)，
 [图](../../out/moe-p4-phase-20261205/fig_p4_phase_similarity.png)。
 统计入口 `reports/moe/qwen_phase_similarity.py --out out/新目录`，绘图入口
 `reports/moe/qwen_phase_plot.py out/新目录`（需 matplotlib）。
+
+
+## P4 补充：跨层条件概率与时间留出评估
+
+`Derived from trace`：同请求、同 Decode Token，配对 93 对相邻层。
+使用前 64 步统计 `P(目标层专家 j 激活 | 当前层专家 i 激活)`；分母是
+训练期 i 的激活次数。Top-8 是集合，因此条件概率行和为 8，不是归一化
+分类分布。未观察源专家的概率为空；预测打分时贡献显式为零并计数，
+没有暗中回退到目标层热度。候选按当前源层激活专家的条件概率之和排序，
+并列按目标层专家 ID 排序。目标层训练热度为同时间留出的对照。
+
+| 候选数 | 条件候选后 64 步覆盖 | 训练期目标热度候选覆盖 | 均匀期望 |
+| --- | ---: | ---: | ---: |
+| 8 | 52.66% | 36.12% | 6.25% |
+| 16 | 71.54% | 51.77% | 12.50% |
+| 32 | 85.99% | 72.03% | 25.00% |
+
+这是同一请求内的时间留出，而非独立请求测试；没有使用评估期目标路由来
+训练或选候选。当前源层路由视为已知，不代表下一层实际发射/消费 Deadline。
+没有实现在线预测器、及时预取或新的 HBF 缓存算法，也不声称性能收益。
+
+输出：[跨层 CSV 和清单](../../out/moe-p4-cross-layer-20261205/)，
+[覆盖率图](../../out/moe-p4-cross-layer-20261205/fig_p4_cross_layer_coverage.png)。
+复现：`python3 reports/moe/qwen_cross_layer.py --out out/新目录`，
+绘图：`python3 reports/moe/qwen_cross_layer_plot.py out/新目录`。
+原始 CSV 包括全部源/目标专家组合、训练分母、联合次数、条件概率与
+留出覆盖率。当前 P4 已有阶段热度及跨层覆盖统计；跨阶段专家对矩阵、
+跨请求预测有效性和 Timely Recall 仍未完成。
+
+
+## P4 补充：跨 Token 条件候选
+
+同层前一 Decode Token 的专家集合预测后一 Token 集合。训练仅包括目标
+索引小于 64 的 63 次转移，评估包括目标 64–127 的 64 次转移，特别是
+63→64 不进入训练。其他定义与跨层相同：含零频率源专家、平均条件分数、
+确定性专家 ID 打破并列，无源观察时零贡献并计数，不使用评估目标训练。
+
+| 候选数 | 条件候选留出覆盖 | 训练目标热度覆盖 |
+| --- | ---: | ---: |
+| 8 | 43.54% | 36.02% |
+| 16 | 61.79% | 51.68% |
+| 32 | 79.93% | 71.99% |
+
+`Derived from trace`：完整 94 层、单请求。与跨层评估的配对和训练样本数
+不同，不把二者直接比较为系统收益。候选生成只使用当前可见源路由和训练
+统计；仍是离线覆盖分析，没有在线预测控制器、Deadline 或预取加速。
+输出：[跨 Token 统计](../../out/moe-p4-cross-token-20261205/)。
+复现：`python3 reports/moe/qwen_cross_layer.py --relation token --out out/新目录`，
+可复用 `qwen_cross_layer_plot.py` 绘图。跨层默认 `--relation layer`。
+P4 当前包含跨层、跨 Token 和阶段热度，跨阶段条件矩阵/独立请求验证未完成。
+
+## 多请求扩展准备与访问阻塞
+
+预选配置 `configs/experiments/qwen_multirequest.json` 固定数据集提交
+`27febb7b2d24169560a9f6f83d38eb53f94916cf`：abstract_algebra 的 0/1，
+computer_security 的 1471/1472，livecodebench/execution 的 0/1。
+按任务内最小数值文件 ID 选取，不依据实验结果筛选。现未下载成功：公开
+目录 API 可列出文件，但 resolve/raw 均返回 HTTP 401，要求有权限的 HF 登录。
+本环境未检测到 HF_TOKEN 或缓存登录，未用合成样本替代，未输出多请求结论。
+
+配置有权限的 Hugging Face 登录后，选择新目录运行：
+
+```bash
+python3 workloads/moe/qwen/fetch_routing_set.py --out data/moe/raw/你自己命名的-set
+python3 reports/moe/qwen_multirequest.py data/moe/raw/你自己命名的-set \
+  --out out/你自己命名的-multirequest
+```
+
+下载器支持 HF_TOKEN 或 HF_HOME/token，凭据不写入输出。每文件存版本 URL、
+大小和 SHA256。分析器先验证完整选择、身份、哈希、严格路由格式及分段
+长度，再逐请求输出 P1/P2/P3/P4，按任务报告均值/范围。拒绝静默排除或
+截断样本；两请求/任务不能当成总体置信区间。当前只验证错误输入测试，
+尚未在新真实请求上完成端到端运行或 HBF 重放。
+
+
+## 六请求离线验证结果
+
+用户上传的预选六请求已全部通过格式与哈希审计，来自三个任务，每任务两条。
+额外的 abstract_algebra/2.json 保留为未使用样本，没有混入预选集合。
+本地来源清单标为 user supplied，上游 revision 未独立核验。Prefill 长度
+20–102，Decode 均为 128，完整 94 层，无截断或静默过滤。
+
+| 任务（各 2 请求） | Top 10% 激活份额均值 | 相邻重叠召回均值 | Prefill Top-16 覆盖均值 |
+| --- | ---: | ---: | ---: |
+| abstract_algebra | 51.29% | 36.71% | 39.23% |
+| computer_security | 50.06% | 39.08% | 44.40% |
+| livecodebench/execution | 49.48% | 39.38% | 28.95% |
+
+`Derived from trace`：热度偏斜与时间复用在六请求中均可观测；Prefill 热度
+候选的覆盖在任务和请求间存在变化，不能只用原 0.json 预测所有样本。
+跨层 Top-16 条件留出覆盖范围为 58.91%–76.61%，跨 Token 为
+45.72%–69.32%。这些条件模型仍分别在各请求内部训练/评估，不是跨请求
+训练后泛化测试。两个请求/任务不是总体统计置信区间。
+
+输出：[逐请求汇总](../../out/moe-multirequest-20261205/request_summary.csv)、
+[逐任务均值/范围](../../out/moe-multirequest-20261205/task_summary.csv)，
+各请求子目录保存完整 P1–P4 原始表。入口：
+`python3 reports/moe/qwen_multirequest.py data/moe/raw/Qwen/Qwen3-235B-A22B-FP8 --out out/新目录`。
+旧的 data/moe/raw/0.json 已移动，后续单请求运行需显式传入新路径。
+本轮尚未对新增请求运行 HBF 对照；磁盘剩余空间有限，未启动大规模重放。

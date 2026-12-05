@@ -1,0 +1,14 @@
+{
+  "repository": "core12345/MoE_expert_selection_trace",
+  "revision": "27febb7b2d24169560a9f6f83d38eb53f94916cf",
+  "model_prefix": "Qwen/Qwen3-235B-A22B-FP8",
+  "selection": "predeclared tasks; first two numeric IDs in each selected task, not outcome-selected",
+  "samples": [
+    {"task": "mmlu/abstract_algebra", "id": "0"},
+    {"task": "mmlu/abstract_algebra", "id": "1"},
+    {"task": "mmlu/computer_security", "id": "1471"},
+    {"task": "mmlu/computer_security", "id": "1472"},
+    {"task": "livecodebench/execution", "id": "0"},
+    {"task": "livecodebench/execution", "id": "1"}
+  ]
+}
