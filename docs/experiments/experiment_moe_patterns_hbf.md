@@ -1,0 +1,204 @@
+# MoE 专家访问规律与 HBF 影响实验
+
+> 状态：当前阶段实验交付。范围：单请求；不代表完整论文复现。
+
+## 1. 输入、系统与研究范围
+
+输入为 `data/moe/raw/0.json`，SHA-256
+`19f09986b8288d1bc09fb356f1df8199f1fbe348c5670a7324a79189f294e149`。
+一个 abstract_algebra 请求，25 个 Prefill Token、128 个 Decode 步、94 层，
+每层 128 专家、Top-8，共 14,382 条路由记录。阶段解释来自数据集约定；
+原始 JSON 不含真实到达时间、Token ID、GPU 算子时间或消费 Deadline。
+
+Profiling 使用完整 94 层；主要存储实验截取前 16 层，执行完整 Prefill
+再执行 128 步 Decode。资源竞争诊断仅使用前 1–2 层和选定批次。
+不能将这些不同范围的平均值混合，也不能外推完整模型性能。
+
+系统为 `configs/systems/server-hbm128-hbf512.cfg`：128 GiB HBM、512 GiB
+HBF，缓存块 1 MiB，现有 address-only LRU。专家打包大小 18,882,560 B，
+包含 FP8 权重、F32 scale 和 4 KiB 对齐假设。固定权重也竞争权重缓存。
+完整模型对象约 220.25 GiB，128 GiB HBM 不可完整放置，HBM-only Oracle
+不能作为该完整模型的实际部署基线。截取层模型的容量与计时另行核验。
+
+## 2. 证据分类与指标定义
+
+- `Derived from trace`：P1/P2/P3，以及完整集合保持、路由重叠。
+- `Measured in simulator`：原生回执字节、请求数、批次时长和资源事件。
+- `Derived from simulator receipts/events`：角色缓存复演、池化指标、区间求交。
+- `Assumed`：Roofline 计算吞吐率、专家打包、缺失 Token ID 的替代索引。
+- `Hypothesis`：新缓存准入或布局在更多请求上的收益。
+- `Unsupported`：当前证据下的真实 GPU Stall、实测 TPOT、及时预取收益。
+
+权重字节命中率 = hit_requested_bytes / requested_weight_bytes。
+专家命中率只保留 routed-expert 角色。逻辑专家需求与 HBF fill 分开报告。
+HBF logical read 是容量层父事务，不等同 NAND 页请求；physical read
+包含实际物理读取与元数据。排队工作量是大量并发请求等待时长之和，
+可以超过墙钟时间。资源忙碌时间必须对同资源服务区间取并集。
+
+## 3. P1/P2/P3：模型固有特征
+
+P1 分层、分阶段统计所有专家，包括零激活专家；Top 10%/20% 数量向上取整。
+完整 Decode 样本各层最大/平均激活比均值约 10.97，13 个热专家平均贡献
+51.63% 激活。32 Token 非重叠窗口提供样本内热点变化，不代表跨请求稳定性。
+
+P2 只在同请求同层 Decode 上计算。距离 1/2/4/8/16 的平均重叠召回率为
+36.77%/30.38%/31.11%/29.01%/29.36%；变化并非严格单调。
+P3 保存不同专家无序对的次数与按有效 Token 数归一化概率，提供 Top pairs
+和第 0 层代表热图；未引入保持边际频率的随机基线，不能仅由高共激活量
+断言超出专家热度可以解释的特殊亲和性。
+
+原始 CSV、6 张图及清单：[P1/P2/P3 输出](../../out/moe-patterns-20261205/)。
+复现入口：`reports/moe/qwen_patterns.py` 与独立绘图脚本
+`reports/moe/qwen_patterns_plot.py`。
+
+## 4. H2/H3：容量与真实时间顺序
+
+| 路由 | 缓存 GiB | 总权重字节命中率 | 专家字节命中率 | Decode HBF fill GiB | 平均批次 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Real | 4 | 0.00% | 0.00% | 574.696 | 4.95948 |
+| Real | 8 | 75.62% | 51.64% | 140.199 | 1.63962 |
+| Real | 16 | 91.08% | 82.25% | 51.398 | 0.96627 |
+| Fixed | 8 | 99.60% | 99.45% | 2.442 | 0.66744 |
+| Shuffled，5 种子范围 | 8 | 70.68%–71.12% | 41.78%–42.66% | 166.085–168.617 | 1.85659–1.87654 |
+
+以上只汇总 Decode，但缓存由 Prefill 执行建立，阶段边界不清空。
+容量组只改变容量；路由组固定 8 GiB 和布局等其他参数。
+Shuffled 在同请求同层打乱完整 Token 专家集合，保持集合多重集、热度和
+同 Token 共激活，五个种子为 1–5。前 16 层相邻 Token 重叠召回率由
+Real 的 35.53% 降到 Shuffled 的 23.22%–24.37%。
+
+结论：当前样本的复用能转化为缓存收益；原始时间顺序比打乱顺序节省读取。
+容量扫描不是同容量策略改进，Fixed 是人工重复路由，不能称为 Dense。
+种子范围不是跨请求置信区间。没有实现静态热度缓存或新准入策略。
+
+原始归档：[矩阵](../../out/moe-patterns-128-20261205/)，
+[逐组审计、角色拆分及图表](../../out/moe-patterns-128-20261205/analysis/)。
+
+## 5. 统一请求指标与未记录项
+
+新增 `reports/moe/qwen_final_metrics.py`，从九组历史回执导出
+[统一指标](../../out/moe-final-metrics-20261205/metrics.csv)。请求平均延迟
+用总 latency_work / 总父读取数计算，不平均各批均值。
+
+| Real 缓存 GiB | HBF 父读取数 | 平均父读取延迟 us | 读取活跃窗口 GB/s | 整个 Decode 窗口 GB/s |
+| --- | ---: | ---: | ---: | ---: |
+| 4 | 606848 | 200.755 | 972.655 | 972.058 |
+| 8 | 151435 | 52.262 | 798.055 | 717.283 |
+| 16 | 55519 | 36.835 | 567.615 | 446.210 |
+
+读取活跃带宽的分母为各批父读取 active_span 之和；整个窗口带宽分母为
+Decode 批次时长之和，包含计算与其他服务。缓存增大使实际读取量下降，
+带宽值下降不能解释为性能变差。旧回执没有逐请求分布，P95 输出空值，
+标为 `Unsupported from archive`；不把 Decode 批次 P95 冒充读取 P95。
+Bandwidth utilization 没有统一、与此路径一致的峰值分母，本轮不报告。
+
+## 6. H1：默认物理布局与瞬时竞争
+
+16 层/128 步/8 GiB 的真实物理热图，每批读取字节和回执守恒。
+1024 个 bin 正好对应 1024 Plane，Decode 最大/平均比为 Channel 1.009964、
+Plane 1.011763。它包含元数据等全部读取，不能称为专家独立热度或利用率。
+开启热图的基线汇总与未开启时一致。
+[资源表和图](../../out/moe-h1-default-20261205/plane-analysis/)。
+
+新增默认关闭的原生资源 JSONL、指定批次筛选，以及 ServeLoop 语义关联表。
+物理核心只输出事务/资源/区间，不存专家语义。上层核对每条事件归属、
+缓存过滤后的需求与装入字节，并将等待和同资源服务区间求交。
+两层第 1/4/16 步显示，实际 miss 数不同导致竞争形态不同；存在同专家与
+跨专家重叠，无法覆盖的等待单列，未强行归因。
+[竞争探针](../../out/moe-contention-probes-20261205/)。
+
+诊断对照保持 canonical DAG、缓存状态、事务地址/字节不变，仅增加依赖：
+
+| 步 | 默认 ms | 保守串行 ms | Miss-only ms | 窗口 2 ms | 窗口 4 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.361135 | 0.373556 | 0.374228 | 0.361135 | 0.361135 |
+| 4 | 0.356434 | 0.401771 | 0.388560 | 0.356434 | 0.356434 |
+| 16 | 0.238670 | 0.246050 | 0.238670 | 未运行 | 未运行 |
+
+保守串行等待前专家 HBM 消费；miss-only 只等待前 miss 专家 HBM 安装；
+窗口是固定通道，非动态 Ready-Plane。等待工作量可减少而耗时不变或增加。
+第 16 步仅一专家 miss，miss-only 无新增边，结果完全一致。
+因此尚无新调度性能收益，不把时间重叠当作可消除的延迟百分比。
+未实现默认与改进物理布局对照，不能声称布局研究已完成。
+
+## 7. 八项真实性审计
+
+| 问题 | 当前口径 |
+| --- | --- |
+| 到达时间来源 | 路由无时间戳；闭环由依赖、计算假设和物理完成推进 |
+| 物理并行与冲突 | 建模 Channel/Die/Plane/Subarray 等日历资源；不是电气级模型 |
+| 地址映射 | ServeLoop placement → host FTL `hbf_controller.*` → `hbf_device.*` 物理页/bank/channel |
+| HBM hit / miss | 现有块 LRU；miss 发出 HBF→D2D→HBM install→HBM consumption |
+| 预取流量 | 本轮 prefetch_depth=0；未验证预取收益或该配置下非零预取计数 |
+| 延迟是否含等待 | 原生父请求 arrival→finish 包含等待；父入口等待与页级 scheduler work 不同 |
+| 合并/去重 | Prefill 每层每批 unique expert 读一次；缓存过滤跨访问；物理 read buffer/MSHR 能力与配置另计，不能混称专家去重 |
+| GPU deadline | 有假定 Roofline 依赖边界，无实测 GPU 消费 Deadline；不报告真实 TPOT/Timely Recall |
+
+接口字段、事件范围及文件规模见
+[observability](../reference/observability.md#opt-in-hbf-resource-events)。
+
+## 8. 与论文的关系
+
+[Patterns behind Chaos，作者预印本 v5，§III](https://arxiv.org/html/2510.05497v5)
+区分时间相关与空间激活特征。本实验对应热度、跨 Token 复用、同 Token
+专家对；未完成跨层条件概率，仅补单请求跨阶段热度相关性，只是单模型单请求样本上的复现与扩展，
+不是论文全部结论或系统加速的复现。
+
+[HBFWeave，v1，§III-A–C](https://arxiv.org/html/2611.39751v1)
+研究稀疏 KV 的混合 DRAM/HBF：KV 在 HBF，MoE 权重位于 HBM 计算节点。
+其按历史复用准入 KV 页，Ready-Plane 根据可用 Plane 与待处理量选读。
+本项目是专家权重缓存；LRU 容量扫描和固定窗口都未复现这些机制。
+因此不能宣称本实验发现其未解决的问题，或给出胜过 Ready-Plane 的收益。
+
+## 9. 复现、归档和交付状态
+
+逐组命令、输入/配置/程序/源码哈希在各 `workflow.json`；矩阵配置为
+`configs/experiments/qwen_patterns_128.json`。详细命令见
+[基线指南](moe/qwen_baseline_guide.md)，新输出目录不得覆盖。
+
+```bash
+python3 -m hbfsim build --all
+ctest --test-dir build --output-on-failure -R 'qwen_|toy_moe|simulation_session_(contract|protocol_contract|provenance_contract|checkpoint_contract)'
+python3 reports/moe/qwen_final_metrics.py out/moe-patterns-128-20261205 --out out/你自己命名的-final-metrics
+```
+
+历史程序已随后续开发重建，旧 scale audit 校验程序哈希时可能明确拒绝。
+不要修改旧 workflow 来绕过：历史报告证明当时通过；新版本复现应输出新
+目录并重新执行审计。统一指标导出只重读历史回执，不冒充重新运行模拟器。
+`out/` 为本地实验档案，不随代码提交自动发布；共享结果前需单独归档。
+
+已完成：数据审计、P1/P2/P3、H2 容量与 H3 顺序对照、默认物理负载审计、
+竞争事件与发射诊断、原始结果索引和阶段总结。
+部分完成：H1（没有布局对照）、统一指标（无历史请求 P95）。
+未做：同容量新缓存策略、P4 跨层部分、预测器、预取收益、完整 GPU TPOT、跨请求推广。
+下一阶段先扩充请求/任务并验证缓存结果；再决定同容量准入策略对照。
+
+
+本次交付核验：22 项选定 CTest 全部通过；P1/P2/P3 新目录重跑的五份
+CSV 与原结果逐字节一致；两份最终报告共 20 个本地链接全部存在；九份历史
+规模审计记录均为 pass。统一指标测试覆盖空读取批次，避免为零请求编造
+平均延迟或带宽。此次未重新运行完整 128 步矩阵。
+
+
+## P4 补充：Prefill–Decode 热度与候选覆盖
+
+`Derived from trace`：完整 94 层单请求，按全部 128 个专家（含零频率）
+计算含并列平均秩的 Spearman。全 Decode/前 16 步/后续 112 步的层均值
+分别为 0.506/0.533/0.484。固定候选仅使用 Prefill 热度，按专家 ID 打破
+并列；边界并列和未见候选数显式输出。没有将 Decode 热专家用于候选生成。
+
+| Prefill 候选数/层 | 全 Decode 激活覆盖 | 前 16 步覆盖 | 后续覆盖 | 均匀候选期望 |
+| --- | ---: | ---: | ---: | ---: |
+| 8 | 26.35% | 32.16% | 25.53% | 6.25% |
+| 16 | 38.89% | 46.94% | 37.74% | 12.50% |
+| 32 | 56.26% | 66.13% | 54.85% | 25.00% |
+
+候选字节预算按专家打包大小导出，是每层一次性候选集合大小，不是实际
+缓存占用或新增预取流量。另有使用完整 Decode 的未来热度集合覆盖上界，
+仅用于离线参考。以上没有消费 Deadline、Timely Recall 或仿真加速结论，
+不代表完整跨阶段专家对相关性复现；跨层条件概率仍未开展。
+
+输出：[P4 CSV/清单](../../out/moe-p4-phase-20261205/)，
+[图](../../out/moe-p4-phase-20261205/fig_p4_phase_similarity.png)。
+统计入口 `reports/moe/qwen_phase_similarity.py --out out/新目录`，绘图入口
+`reports/moe/qwen_phase_plot.py out/新目录`（需 matplotlib）。

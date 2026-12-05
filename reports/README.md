@@ -17,6 +17,8 @@ They consume validated summaries; they do not run or modify the physical model.
 | `moe/qwen_layer_ledger.py` | 校验并展示真实路由下单层 Decode 的访存、计算依赖和中间张量流量 |
 | `moe/qwen_scale_audit.py` | 校验扩规模 Qwen 运行中每个 token、每层的路由、专家权重、KV 增长和层间依赖 |
 | `moe/qwen_cache_audit.py` | 按归档权重访问顺序复演 HBF 权重缓存，核对命中、装入和淘汰计数 |
+| `moe/qwen_phase_similarity.py` | Prefill-only 候选、含并列秩的阶段热度相关性、Decode 覆盖率与字节预算 |
+| `moe/qwen_final_metrics.py` | 从已完成矩阵回执导出请求数加权延迟与有明确时间分母的带宽；未归档的 P95 留空 |
 | `moe/qwen_full_capacity.py` | 静态检查完整 94 层路由输入和当前 HBM/HBF 放置容量，不执行完整仿真 |
 
 Every renderer validates its input schema and refuses ambiguous scenario

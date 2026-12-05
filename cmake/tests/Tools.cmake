@@ -217,3 +217,15 @@ add_test(
   COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
     -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_issue_compare.py"
 )
+
+add_test(
+  NAME qwen_final_metrics_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_final_metrics.py"
+)
+
+add_test(
+  NAME qwen_phase_similarity_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_phase_similarity.py"
+)

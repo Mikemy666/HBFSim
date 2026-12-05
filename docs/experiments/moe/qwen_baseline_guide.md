@@ -505,3 +505,22 @@ python3 reports/moe/qwen_issue_compare.py \
 第 1 步每层 miss 数不超过 4，Window 4 没有额外边，属于无干预对照。
 这些结果不构成性能优化收益，也未测功耗、队列占用或资源节省；不能仅凭
 等待工作量下降声称更高能效或吞吐。后续不应继续只为降低等待量调参。
+
+
+## 阶段交付入口
+
+统一研究报告见 [experiment_moe_patterns_hbf.md](../experiment_moe_patterns_hbf.md)，
+组会材料见 [meeting_summary.md](../meeting_summary.md)。历史回执统一指标可用
+`python3 reports/moe/qwen_final_metrics.py out/moe-patterns-128-20261205 --out out/新目录`
+导出；P95 未记录时为空，不从批次时长替代。原程序哈希变化会使历史 scale
+审计明确拒绝，版本复现应使用新结果目录而非更改历史 provenance。
+
+
+## P4 阶段相关性补充
+
+当前单请求的 Prefill–Decode 专家热度与候选覆盖见
+[最终报告 P4 补充](../experiment_moe_patterns_hbf.md#p4-补充prefilldecode-热度与候选覆盖)。
+`python3 reports/moe/qwen_phase_similarity.py --out out/新目录` 输出统计和
+Prefill-only 候选，`reports/moe/qwen_phase_plot.py` 单独绘图。支持平均并列秩，
+零方差相关返回空值；候选边界并列按专家 ID 确定并记录。仅离线覆盖率，
+不新增预测器、预取或消费 Deadline 假设。跨层条件概率仍待完成。
