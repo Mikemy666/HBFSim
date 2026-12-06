@@ -1,0 +1,18 @@
+{
+  "hypothesis": "Decode order carries locality beyond fixed per-request per-layer expert frequencies; this can reduce finite-capacity LRU HBF weight fills.",
+  "selection": "First not previously used ID after original 0/1 or 1471/1472 pilot; fixed before new outcomes. One new request per task is a targeted extension, not sufficient request-population inference.",
+  "requests": [
+    {"name": "algebra-2", "task": "mmlu/abstract_algebra", "id": "2"},
+    {"name": "security-1473", "task": "mmlu/computer_security", "id": "1473"},
+    {"name": "code-2", "task": "livecodebench/execution", "id": "2"}
+  ],
+  "layers": 16,
+  "decode_steps": 128,
+  "cache_bytes": 8589934592,
+  "chunk_bytes": 1048576,
+  "shuffle_seeds": [1, 2, 3],
+  "workers": 3,
+  "controls": "Same full prefill, weight objects, cache policy, capacity, chunk size, layout, system, compute assumptions and issue policy. Shuffle complete selected decode sets independently within each physical layer; preserve per-layer activation and coactivation multisets. No prefetch or resource-event tracing.",
+  "primary_outcomes": ["hbf_weight_fill_bytes", "expert_fill_bytes", "expert_byte_hit_rate", "mean_decode_batch_ms"],
+  "interpretation": "HBF weight fill is logical backing-path bytes, not NAND amplification. Batch time is modeled critical path of a depth ablation, not measured full-model TPOT. Seed variability is not request-level uncertainty."
+}

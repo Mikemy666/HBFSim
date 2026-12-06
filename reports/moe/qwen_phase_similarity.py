@@ -19,7 +19,7 @@ def main():
     args=parser.parse_args()
     sample=parse_routing(args.input,request_id='sample_0',num_layers=94,num_experts=128,top_k=8)
     rows,candidates=phase_profile(sample)
-    metadata=ROOT/'data/moe/raw/qwen3_235b_fp8_metadata'
+    metadata=ROOT/'data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/metadata'
     audit=load_model_audit(metadata)
     expert_bytes=audit['candidate_layouts']['packed_expert_4KiB']['bytes']
     for row in rows:

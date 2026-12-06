@@ -42,3 +42,39 @@ host roundtrip cost.
 - [hbf_wear.py](hbf_wear.py)
 
 </details>
+
+## MoE research modules
+
+| File | Responsibility |
+| --- | --- |
+| `moe/multimodel_audit.py` | Audit selected uploaded model variants before statistical normalization. |
+| `moe/pooled_expert_pairs.py` | Pool request prefixes by task/layer; diagnose pair sparsity against nulls. |
+| `moe/qwen_admission_replay.py` | Offline admission ablation; never reports native timing or physical fills. |
+| `moe/qwen_contention_plot.py` | Plot descriptive wait overlap; bars do not represent critical-path delay. |
+| `moe/qwen_contention_summary.py` | Summarize selected probes without treating unequal steps as paired speedups. |
+| `moe/qwen_cross_layer.py` | Export P4 adjacent-layer conditionals without simulator timing claims. |
+| `moe/qwen_cross_layer_plot.py` | Plot chronological held-out cross-layer/token candidate coverage. |
+| `moe/qwen_expert_contention.py` | Attribute observed service overlaps, without equating overlap to causality. |
+| `moe/qwen_issue_compare.py` | Fail-closed comparison of dependency-only expert issue interventions. |
+| `moe/qwen_multirequest.py` | Validate the complete selected dataset before profiling individual requests. |
+| `moe/qwen_order_results.py` | Join audited native order/capacity controls with predefined route statistics. |
+| `moe/qwen_pattern_metrics.py` | Numerical reductions of audited cache and routing records. |
+| `moe/qwen_patterns.py` | Export P1/P2/P3 from the strict existing Qwen parser. |
+| `moe/qwen_patterns_compare.py` | Compare audited runs without mixing logical demand and HBF fill traffic. |
+| `moe/qwen_patterns_plot.py` | Plot archived numerical statistics; requires matplotlib only for rendering. |
+| `moe/qwen_patterns_system_plot.py` | Render audited capacity, per-role, temporal and shuffle-seed comparisons. |
+| `moe/qwen_phase_plot.py` | Render phase correlation and coverage from archived P4 statistics. |
+| `moe/qwen_physical_audit.py` | Audit physical observability from archived causal Qwen completions. |
+| `moe/qwen_plane_load.py` | Conserve actual physical-read heatmap deltas into hierarchical byte loads. |
+| `moe/qwen_plane_plot.py` | Plot physical byte loads, without labeling them utilization or queue delay. |
+| `moe/qwen_request_transfer.py` | Evaluate fixed expert hotsets on independent requests, in both directions. |
+| `moe/qwen_resource_events.py` | Stream native resource diagnostics; distinguish wait work from busy unions. |
+| `moe/qwen_transfer_plot.py` | Render request-transfer coverage and preserve individual target variation. |
+| `moe/temporal_order.py` | Separate decode order effects from fixed expert popularity on locked samples. |
+| `moe/temporal_order_plot.py` | Plot order effects with request intervals, retaining all task/model strata. |
+| `moe/three_model_observations.py` | Configuration-checked routing observations, optional Llama text architecture and explicit Top1 pair exclusion. |
+| `moe/conditional_observations.py` | Request-level conditional CDFs and phase-matrix correlations on locked samples. |
+| `moe/pooled_expert_pairs_plot.py` | Pair concentration bars, pooled CDFs and predeclared physical-layer heatmaps. |
+| `moe/qwen_order_plot.py` | Grouped native HBF bars with explicit seed ranges and a route/storage bridge. |
+| `moe/conditional_observations_plot.py` | Conditional CDF and phase-correlation plots with aggregation kept explicit. |
+| `moe/pooled_conditionals.py` | Task-level conditional matrices to expose request-level finite-sample effects. |

@@ -175,6 +175,31 @@ add_test(
   COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
     -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_qwen_route_transform.py"
 )
+add_test(
+  NAME moe_temporal_order_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_temporal_order.py"
+)
+add_test(
+  NAME moe_multimodel_routing_audit_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_multimodel_routing_audit.py"
+)
+add_test(
+  NAME moe_expert_pair_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_expert_pairs.py"
+)
+add_test(
+  NAME moe_conditional_matrix_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_conditionals.py"
+)
+add_test(
+  NAME moe_request_summary_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_three_model_observations.py"
+)
 
 add_test(
   NAME qwen_pattern_metrics_contracts

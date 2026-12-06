@@ -1,0 +1,114 @@
+{
+  "repository": "core12345/MoE_expert_selection_trace",
+  "revision": "27febb7b2d24169560a9f6f83d38eb53f94916cf",
+  "samples": [
+    {
+      "model": "cognitivecomputations/DeepSeek-R1-AWQ",
+      "task": "mmlu/abstract_algebra",
+      "path": "cognitivecomputations/DeepSeek-R1-AWQ/mmlu/abstract_algebra/0.json",
+      "bytes": 1922982
+    },
+    {
+      "model": "cognitivecomputations/DeepSeek-R1-AWQ",
+      "task": "mmlu/abstract_algebra",
+      "path": "cognitivecomputations/DeepSeek-R1-AWQ/mmlu/abstract_algebra/1.json",
+      "bytes": 2046738
+    },
+    {
+      "model": "cognitivecomputations/DeepSeek-R1-AWQ",
+      "task": "mmlu/computer_security",
+      "path": "cognitivecomputations/DeepSeek-R1-AWQ/mmlu/computer_security/1471.json",
+      "bytes": 1911511
+    },
+    {
+      "model": "cognitivecomputations/DeepSeek-R1-AWQ",
+      "task": "mmlu/computer_security",
+      "path": "cognitivecomputations/DeepSeek-R1-AWQ/mmlu/computer_security/1472.json",
+      "bytes": 2804150
+    },
+    {
+      "model": "cognitivecomputations/DeepSeek-R1-AWQ",
+      "task": "livecodebench/execution",
+      "path": "cognitivecomputations/DeepSeek-R1-AWQ/livecodebench/execution/0.json",
+      "bytes": 2614269
+    },
+    {
+      "model": "cognitivecomputations/DeepSeek-R1-AWQ",
+      "task": "livecodebench/execution",
+      "path": "cognitivecomputations/DeepSeek-R1-AWQ/livecodebench/execution/1.json",
+      "bytes": 2770700
+    },
+    {
+      "model": "meta-llama/Llama-4-Maverick-17B-128E-Instruct",
+      "task": "mmlu/abstract_algebra",
+      "path": "meta-llama/Llama-4-Maverick-17B-128E-Instruct/mmlu/abstract_algebra/0.json",
+      "bytes": 319593
+    },
+    {
+      "model": "meta-llama/Llama-4-Maverick-17B-128E-Instruct",
+      "task": "mmlu/abstract_algebra",
+      "path": "meta-llama/Llama-4-Maverick-17B-128E-Instruct/mmlu/abstract_algebra/1.json",
+      "bytes": 333193
+    },
+    {
+      "model": "meta-llama/Llama-4-Maverick-17B-128E-Instruct",
+      "task": "mmlu/computer_security",
+      "path": "meta-llama/Llama-4-Maverick-17B-128E-Instruct/mmlu/computer_security/1471.json",
+      "bytes": 314704
+    },
+    {
+      "model": "meta-llama/Llama-4-Maverick-17B-128E-Instruct",
+      "task": "mmlu/computer_security",
+      "path": "meta-llama/Llama-4-Maverick-17B-128E-Instruct/mmlu/computer_security/1472.json",
+      "bytes": 408069
+    },
+    {
+      "model": "meta-llama/Llama-4-Maverick-17B-128E-Instruct",
+      "task": "livecodebench/execution",
+      "path": "meta-llama/Llama-4-Maverick-17B-128E-Instruct/livecodebench/execution/0.json",
+      "bytes": 388692
+    },
+    {
+      "model": "meta-llama/Llama-4-Maverick-17B-128E-Instruct",
+      "task": "livecodebench/execution",
+      "path": "meta-llama/Llama-4-Maverick-17B-128E-Instruct/livecodebench/execution/1.json",
+      "bytes": 406082
+    },
+    {
+      "model": "moonshotai/Kimi-K2-Thinking",
+      "task": "mmlu/abstract_algebra",
+      "path": "moonshotai/Kimi-K2-Thinking/mmlu/abstract_algebra/0.json",
+      "bytes": 1982430
+    },
+    {
+      "model": "moonshotai/Kimi-K2-Thinking",
+      "task": "mmlu/abstract_algebra",
+      "path": "moonshotai/Kimi-K2-Thinking/mmlu/abstract_algebra/1.json",
+      "bytes": 2121330
+    },
+    {
+      "model": "moonshotai/Kimi-K2-Thinking",
+      "task": "mmlu/computer_security",
+      "path": "moonshotai/Kimi-K2-Thinking/mmlu/computer_security/1471.json",
+      "bytes": 1924232
+    },
+    {
+      "model": "moonshotai/Kimi-K2-Thinking",
+      "task": "mmlu/computer_security",
+      "path": "moonshotai/Kimi-K2-Thinking/mmlu/computer_security/1472.json",
+      "bytes": 2889269
+    },
+    {
+      "model": "moonshotai/Kimi-K2-Thinking",
+      "task": "livecodebench/execution",
+      "path": "moonshotai/Kimi-K2-Thinking/livecodebench/execution/0.json",
+      "bytes": 2679088
+    },
+    {
+      "model": "moonshotai/Kimi-K2-Thinking",
+      "task": "livecodebench/execution",
+      "path": "moonshotai/Kimi-K2-Thinking/livecodebench/execution/1.json",
+      "bytes": 2853171
+    }
+  ]
+}

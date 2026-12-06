@@ -90,7 +90,7 @@ class QwenClosedLoopTests(unittest.TestCase):
     def test_full_model_static_capacity_boundary(self):
         report = inspect_full_capacity(
             raw=ROOT / "data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/mmlu/abstract_algebra/0.json",
-            metadata=ROOT / "data/moe/raw/qwen3_235b_fp8_metadata",
+            metadata=ROOT / "data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/metadata",
             system_path=ROOT / "configs/systems/server-hbm128-hbf512.cfg",
             simulator=SIMULATOR, cache_bytes=4 * 1024**3)
         self.assertEqual(report["layers"], 94)

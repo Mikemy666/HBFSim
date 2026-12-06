@@ -29,7 +29,7 @@ The file contains one prefill entry and 128 decode entries, 94 layers,
 comes from the dataset description; the JSON has no explicit phases, request
 arrival timestamps, token IDs or router probabilities.
 
-Pinned model metadata under `data/moe/raw/qwen3_235b_fp8_metadata/` records
+Pinned model metadata under `data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/metadata/` records
 Qwen/Qwen3-235B-A22B-FP8 revision
 `39eb2b067ea6b8e3e1dd97d3cd0c7ffeaf3e1a35`. Config, full tensor index and
 the first shard's header are digest checked. Actual expert tensor shapes and

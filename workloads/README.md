@@ -63,8 +63,8 @@ Inspect the locally downloaded Qwen request using official metadata snapshots:
 
 ```bash
 python3 workloads/moe/qwen/inspect_routing.py \
-  --input data/moe/raw/0.json \
-  --model-metadata data/moe/raw/qwen3_235b_fp8_metadata \
+  --input data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/mmlu/abstract_algebra/0.json \
+  --model-metadata data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/metadata \
   --out data/moe/processed/qwen3_abstract_algebra_0
 ```
 
@@ -120,3 +120,20 @@ per-batch canonical DAG/wire transactions/completions and `comparison.csv`.
 The [Experiment 3C record](../docs/experiments/moe/experiment_3c.md) describes
 the scope and metrics. Reducing model depth also reduces compute and capacity;
 these timings cannot be presented as full Qwen TPOT.
+
+## MoE research modules
+
+| File | Responsibility |
+| --- | --- |
+| `moe/analysis/expert_pairs.py` | Coactivation controls with explicit token degrees and expert marginals. |
+| `moe/analysis/routing_audit.py` | Strict structural audit; null layers are reported, never renumbered. |
+| `moe/analysis/temporal_order.py` | Finite-population permutation controls; never pair tokens across requests. |
+| `moe/qwen/cross_layer.py` | Adjacent-layer activation conditionals and chronological held-out coverage. |
+| `moe/qwen/fetch_routing_set.py` | Fetch only explicitly selected routing JSON at an immutable dataset revision. |
+| `moe/qwen/issue_policy.py` | Diagnostic issue-order interventions after cache placement is resolved. |
+| `moe/qwen/order_validation.py` | Run a locked independent-request order matrix through the existing pipeline. |
+| `moe/qwen/patterns.py` | Phase-separated routing statistics; no storage timing assumptions. |
+| `moe/qwen/patterns_sweep.py` | Execute the declared capacity and controlled-route matrix, archiving logs. |
+| `moe/qwen/phase_similarity.py` | Prefill-only rankings evaluated on decode; no future data in candidates. |
+| `moe/qwen/route_transform.py` | Controlled routes preserve phases and move only whole decode expert sets. |
+| `moe/analysis/conditionals.py` | Activation conditionals with explicit row mass and zero-row conventions. |

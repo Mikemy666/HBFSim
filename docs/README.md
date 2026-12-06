@@ -29,6 +29,14 @@ not product-calibrated.
 | [Experiment 3B: Toy MoE](experiments/moe/experiment_3b.md) | Experimental | Deterministic expert routing, trace validation, three-placement replay and measured memory statistics |
 | [Experiment 3C: Qwen closed-loop baseline](experiments/moe/experiment_3c.md) | Experimental | Real route prefixes, audited weight bytes, compute/KV dependencies and bounded HBF-to-HBM staging |
 
+## MoE research
+
+| Document | Status | Purpose |
+| --- | --- | --- |
+| [Experiment report](experiments/experiment_moe_patterns_hbf.md) | Experimental | Auditable routing observations and HBF evidence |
+| [Meeting summary](experiments/meeting_summary.md) | Experimental | Presentation conclusions and limitations |
+| [Qwen baseline commands](experiments/moe/qwen_baseline_guide.md) | Experimental | Simulation, profiling and diagnostic commands |
+
 ## Reference
 
 | Document | Status | Purpose |
@@ -79,3 +87,6 @@ The documentation gate (`documentation_contract` in CTest) requires every
 maintained document to appear in this index, carry status and review
 metadata, resolve its local links, avoid retired paths and identifiers, and
 agree with executable scenario, schema and configuration contracts.
+
+临时计划、统计核验草稿和开发笔记统一放在 `docs/temp/`，开发结束后清理；
+正式使用说明与已核验实验结论更新现有文档。当前执行入口：[组会todo](temp/组会todo.md)。

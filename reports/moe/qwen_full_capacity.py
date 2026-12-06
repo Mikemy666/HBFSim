@@ -79,7 +79,7 @@ def inspect(*, raw: Path, metadata: Path, system_path: Path, simulator: Path,
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw", type=Path, default=ROOT / "data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/mmlu/abstract_algebra/0.json")
-    parser.add_argument("--metadata", type=Path, default=ROOT / "data/moe/raw/qwen3_235b_fp8_metadata")
+    parser.add_argument("--metadata", type=Path, default=ROOT / "data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/metadata")
     parser.add_argument("--system", type=Path, default=ROOT / "configs/systems/server-hbm128-hbf512.cfg")
     parser.add_argument("--simulator", type=Path, default=ROOT / "build/hbfsim")
     parser.add_argument("--cache-bytes", type=int, default=4 * 1024**3)

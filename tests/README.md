@@ -39,6 +39,11 @@ everything else; CI checks ServeLoop out at the pinned revision in
 | `python/moe/test_toy_moe_trace.py`, `python/moe/test_toy_moe_summary.py`, `python/moe/test_toy_moe_pipeline.py` | Toy MoE routing/address conservation, read-only CSV accounting and native three-scenario replay |
 | `python/moe/test_qwen_routing.py`, `python/moe/test_qwen_model_bytes.py`, `python/moe/test_qwen_inspection.py` | Real-routing format, invalid data rejection, expert FP8/FP32 byte arithmetic and deterministic offline inspection; unit fixtures are synthetic |
 | `python/moe/test_qwen_closed_loop.py` | 检查 BF16 排除项、路由和 KV 依赖、原生搬运字节守恒、单层账本，以及中间张量方案的实际仿真（`serveloop` fixture） |
+| `python/moe/test_multimodel_routing_audit.py` | Strict multi-model physical-layer/null/Top-k and duplicate-field checks |
+| `python/moe/test_three_model_observations.py` | Request-stratified summaries and fixed-prefix bootstrap behavior |
+| `python/moe/test_temporal_order.py` | Hand-counted lags, exact permutation enumeration, short traces and native-shuffle alignment |
+| `python/moe/test_conditionals.py` | Hand-counted conditional matrices, row mass, zero rows and independent average-rank correlation |
+| `python/moe/test_expert_pairs.py` | Pair normalization and row/column conservation of finite-chain controls |
 | `python/test_gc_waf_quick.py`, `test_waf_gate.py` | Physical-write and write-amplification accounting |
 | `python/test_plot_*.py`, `test_address_heatmap_interop.py`, `test_*_report.py` | Report validation and rendering |
 | `python/test_system_configs.py`, `test_reference_config_roundtrip.py`, `test_lazy_sequential_equivalence.py` | Published-config, resolved-config and large-span execution contracts |
