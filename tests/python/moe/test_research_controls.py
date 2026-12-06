@@ -3,15 +3,48 @@ from importlib.util import find_spec
 from pathlib import Path
 import sys
 import unittest
+import json
+import tempfile
+from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[3]))
 from reports.moe.phase_length_sensitivity import correlate
 from reports.moe.pair_request_bootstrap import top10_share
 from reports.moe.phase_window_reliability import split_actual_pairs
+from reports.moe.native_source_audit import main as audit_native_sources
 
 
 @unittest.skipUnless(find_spec('numpy'),'requires declared numpy analysis extra')
 class ResearchControlTests(unittest.TestCase):
+    def test_source_audit_rejects_unknown_runtime_digest(self):
+        root = Path(__file__).resolve().parents[3]
+        # Build only metadata, never depend on research output or mutate real code.
+        from workloads.moe.qwen.closed_loop import artifact
+        source = artifact(root/'workloads/moe/qwen/compiler.py')
+        source['sha256'] = '0'*64
+        with tempfile.TemporaryDirectory() as directory:
+            matrix = Path(directory)
+            (matrix/'case').mkdir()
+            (matrix/'matrix.json').write_text(json.dumps({'commands': {'case': []}}))
+            (matrix/'completed.json').write_text(json.dumps({'runs': ['case']}))
+            (matrix/'case/workflow.json').write_text(json.dumps({'source_modules': [source], 'nonexpert_cache_bytes': 0}))
+            with patch('sys.argv', ['native_source_audit.py', str(matrix), '--out', str(matrix/'audit.json')]):
+                with self.assertRaisesRegex(ValueError, 'causal runtime source changed'):
+                    audit_native_sources()
+            self.assertFalse((matrix/'audit.json').exists())
+
+    def test_source_audit_requires_all_declared_causal_modules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            matrix = Path(directory)
+            (matrix/'case').mkdir()
+            (matrix/'matrix.json').write_text(json.dumps({'commands': {'case': []}}))
+            (matrix/'completed.json').write_text(json.dumps({'runs': ['case']}))
+            (matrix/'case/workflow.json').write_text(json.dumps({'source_modules': [], 'nonexpert_cache_bytes': 0}))
+            with patch('sys.argv', ['native_source_audit.py', str(matrix), '--out', str(matrix/'audit.json')]):
+                with self.assertRaisesRegex(ValueError, 'missing required runtime source archive'):
+                    audit_native_sources()
+            self.assertFalse((matrix/'audit.json').exists())
+
     def test_random_window_split_preserves_actual_edges_and_disjoint_pair_ids(self):
         left = list(range(10))
         right = list(range(1, 11))
