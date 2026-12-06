@@ -90,7 +90,7 @@ def main():
     write_json(args.out/'manifest.json',dict(matrix=artifact(args.expansion/'matrix.json'),sources=sources,
         script=artifact(Path(__file__)),native_distance_equivalence=native_equivalence,
         classification='Measured in simulator; 30 fixed source requests ×real/shuffle(seed1), 16layers,8GiB,1MiB,complete prefill+128decode',
-        historical='offset2 per task rerun with current closed_loop default unified path; prior-run identity comparison archived separately; no mixed-version native population',
+        historical='offset2 current-version reruns; four early expansion runs use pinned old unified entrypoint, with explicit source differences and six-anchor/774-batch equivalence audit; not claiming all source bytes identical',
         uncertainty='request-paired ratio before2000-draw seed20261206 bootstrap; fixed first10 IDs not random population, intervals empirical; one seed no RNG-seed uncertainty estimate',
         limits='Qwen depth ablation and modeled compute only, not other model native performance/full-model TPOT; negative outcomes retained, wait work not critical path'))
 

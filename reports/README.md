@@ -104,3 +104,4 @@ host roundtrip cost.
 | `moe/order_seed_sensitivity.py` | Additional exact logical shuffle seeds over all90 requests, averaging within request and reconciling archived native counters. |
 | `moe/depth_capacity_sensitivity.py` | Fixed held-out9 depth32 logical reuse-distance capacity diagnostic. |
 | `moe/depth_capacity_results.py` | Join depth32 native audits and exact logical counters, keeping single-request timing scope explicit. |
+| `moe/depth_capacity_plot.py` | Logical depth/capacity bars and single-request native timing, with populations explicitly separated. |
