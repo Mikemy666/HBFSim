@@ -1,0 +1,84 @@
+{
+  "hypothesis": "Separate rounding waste from role isolation: descriptor-sized non-expert reservation may avoid stranded space, but still sacrifice dynamic sharing and cause negative performance.",
+  "selection": "Same second-stage held-out9 requests; retain original coarse3GiB split as direct rounding-cost control against descriptor-sized reservation and fresh unified baseline. No further split search.",
+  "requests": [
+    {
+      "name": "algebra-10",
+      "task": "mmlu/abstract_algebra",
+      "id": "10"
+    },
+    {
+      "name": "algebra-11",
+      "task": "mmlu/abstract_algebra",
+      "id": "11"
+    },
+    {
+      "name": "algebra-12",
+      "task": "mmlu/abstract_algebra",
+      "id": "12"
+    },
+    {
+      "name": "security-1481",
+      "task": "mmlu/computer_security",
+      "id": "1481"
+    },
+    {
+      "name": "security-1482",
+      "task": "mmlu/computer_security",
+      "id": "1482"
+    },
+    {
+      "name": "security-1483",
+      "task": "mmlu/computer_security",
+      "id": "1483"
+    },
+    {
+      "name": "code-10",
+      "task": "livecodebench/execution",
+      "id": "10"
+    },
+    {
+      "name": "code-11",
+      "task": "livecodebench/execution",
+      "id": "11"
+    },
+    {
+      "name": "code-12",
+      "task": "livecodebench/execution",
+      "id": "12"
+    }
+  ],
+  "layers": 16,
+  "decode_steps": 128,
+  "cache_bytes": 8589934592,
+  "chunk_bytes": 1048576,
+  "shuffle_seeds": [
+    1,
+    2,
+    3
+  ],
+  "workers": 3,
+  "controls": "Total HBM data budget, chunk size, cold start, full prefill, backing layout, compiler, compute, issue rules fixed. Only allocation/eviction scope changes; original native HBF-D2D-install-consume and slot-reader fences reused. No bypass, static preload or extra history.",
+  "primary_outcomes": [
+    "hbf_weight_fill_bytes",
+    "expert_fill_bytes",
+    "expert_byte_hit_rate",
+    "mean_decode_batch_ms"
+  ],
+  "interpretation": "HBF weight fill is logical backing-path bytes, not NAND amplification. Batch time is modeled critical path of a depth ablation, not measured full-model TPOT. Seed variability is not request-level uncertainty.",
+  "cache_capacities_gib": [
+    8
+  ],
+  "nonexpert_cache_bytes": 3221225472,
+  "route": "real",
+  "costs": "Partition strands unused slots and reduces expert pool; extra LRU head plus existing model object kind dispatch; host control time and metadata tags are not hardware calibrated; separate pool occupancy reported.",
+  "baseline": "Fresh unified real runs for same9 held-out requests; match full native inputs, canonical DAG, budget, geometry and compute. This is second-stage hypothesis, not pre-original-outcome design.",
+  "budget_derivation": {
+    "nonexpert_cache_bytes": 2421161984,
+    "recurring_nonexpert_slots": 2308,
+    "maximum_embedding_row_slots": 1,
+    "embedding_row_bytes": 8192,
+    "chunk_bytes": 1048576,
+    "rule": "ceil(object bytes/chunk) for recurring non-expert weights + worst aligned embedding-row chunk footprint; no measured route input"
+  }
+}

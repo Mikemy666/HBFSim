@@ -172,3 +172,27 @@ python3 reports/moe/qwen_issue_compare.py \
 
 固定并发窗口是按miss顺序建立的静态通道，不是Ready-Plane调度；降低等待工作量不等于关键路径加速。
 资源事件需使用支持对应参数的ServeLoop，不能将Subarray等待求和当作批次延迟或Plane利用率。
+
+## 复用距离与同容量角色分区
+
+默认 `--nonexpert-cache-bytes 0` 继续使用原统一LRU。正值在同一
+`--cache-bytes`总数据预算内划出非专家LRU池，剩余槽位供专家LRU；
+两池冷启动，沿用原生HBF→D2D→HBM安装/消费与槽位读者fence。
+分区可能留下不能借用的空闲槽并损害专家命中，不是增加HBM或预加载。
+已有模型kind用于分类；控制CPU及元数据硬件开销未校准。
+
+```bash
+python3 reports/moe/qwen_reuse_distance.py --out out/你命名的-distance
+python3 reports/moe/qwen_reuse_results.py out/你命名的-distance \
+  --native-roots out/moe-order-validation-20261206 out/moe-order-capacity-4g-20261206 out/moe-order-capacity-16g-20261206 \
+  --out out/你命名的-distance-summary
+python3 workloads/moe/qwen/partition_sweep.py \
+  --config configs/experiments/qwen_cache_partition.json --out out/你命名的-partition
+python3 reports/moe/qwen_cache_partition_compare.py out/你命名的-partition \
+  --projection out/moe-partition-projection-90request-20261206 --out out/你命名的-partition-audit
+```
+
+比较器逐项检查原始输入、同总数据容量/静态布局、全部canonical操作和依赖，
+再独立复演统一/每池LRU并核对原生回执；`--projection`需对应同一预留大小。
+`qwen_cache_audit.py`同时支持这两种明确策略，不对未知策略静默使用LRU。
+结果和正负适用范围统一见[实验报告](../experiment_moe_patterns_hbf.md)。

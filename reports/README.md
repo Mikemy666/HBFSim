@@ -78,3 +78,18 @@ host roundtrip cost.
 | `moe/qwen_order_plot.py` | Grouped native HBF bars with explicit seed ranges and a route/storage bridge. |
 | `moe/conditional_observations_plot.py` | Conditional CDF and phase-correlation plots with aggregation kept explicit. |
 | `moe/pooled_conditionals.py` | Task-level conditional matrices to expose request-level finite-sample effects. |
+| `moe/hotset_transfer.py` | Two-fold request-held-out task hotsets; no target-decode information in ranks. |
+| `moe/hotset_transfer_plot.py` | Grouped held-out hotset coverage, including unfavorable transfer directions. |
+| `moe/pair_request_bootstrap.py` | Nonlinear pooled pair-concentration uncertainty on predeclared layers. |
+| `moe/phase_length_sensitivity.py` | Equal-length phase matrices vs within-decode temporal controls, per request. |
+| `moe/qwen_cache_partition_compare.py` | Audit identical-demand unified vs partitioned native cache experiments. |
+| `moe/qwen_order_population.py` | Request-level native order effects over a fixed first-ten-per-task subset. |
+| `moe/qwen_partition_projection.py` | Fixed-role partition traffic on all locked requests; native counters audited separately. |
+| `moe/qwen_reuse_distance.py` | Exact stack-distance capacity curves from the existing Qwen compiler. |
+| `moe/qwen_reuse_plot.py` | Request intervals, counterexamples and exact-LRU capacity sensitivity. |
+| `moe/qwen_reuse_results.py` | Reduce exact logical capacity curves and reconcile them with native receipts. |
+| `moe/pair_bootstrap_plot.py` | Request-bootstrap intervals for nonlinear pooled pair concentration. |
+| `moe/phase_sensitivity_plot.py` | Equal-length cross-phase and within-decode correlations, never timing claims. |
+| `moe/cache_partition_plot.py` | Native cache-policy benefits, negative outcomes and stranded data capacity. |
+| `moe/cache_policy_population.py` | Combine audited same-budget cache interventions with paired request intervals. |
+| `moe/cache_policy_population_plot.py` | Paired-request native policy benefits and costs with all counterexamples. |

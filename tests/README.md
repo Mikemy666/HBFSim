@@ -44,6 +44,10 @@ everything else; CI checks ServeLoop out at the pinned revision in
 | `python/moe/test_temporal_order.py` | Hand-counted lags, exact permutation enumeration, short traces and native-shuffle alignment |
 | `python/moe/test_conditionals.py` | Hand-counted conditional matrices, row mass, zero rows and independent average-rank correlation |
 | `python/moe/test_expert_pairs.py` | Pair normalization and row/column conservation of finite-chain controls |
+| `python/moe/test_reuse_distance.py` | Exact chunk LRU boundary, random explicit-stack oracle and partial chunk demand/fill separation |
+| `python/moe/test_cache_partition.py` | Fixed total partition budget, native install fences, independent per-pool replay and corrupted counter rejection |
+| `python/moe/test_hotsets.py` | Equal-request ranks, deterministic ties and held-out target coverage |
+| `python/moe/test_research_controls.py` | Nonlinear pooled concentration recomputation and equal-length matrix controls |
 | `python/test_gc_waf_quick.py`, `test_waf_gate.py` | Physical-write and write-amplification accounting |
 | `python/test_plot_*.py`, `test_address_heatmap_interop.py`, `test_*_report.py` | Report validation and rendering |
 | `python/test_system_configs.py`, `test_reference_config_roundtrip.py`, `test_lazy_sequential_equivalence.py` | Published-config, resolved-config and large-span execution contracts |

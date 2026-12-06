@@ -1,0 +1,48 @@
+{
+  "hypothesis": "Recurring non-expert scans compete with expert chunks in unified LRU. A fixed non-expert pool can prevent scan pollution at a tight total budget, but may waste slots or hurt expert reuse at larger capacity.",
+  "selection": "Same predeclared request at offset2 per task as first native order study. Fixed 3GiB non-expert pool chosen from model descriptor: full attention/router/head/norm chunk footprint rounded up to whole GiB, no route/future statistics. No split tuning.",
+  "requests": [
+    {
+      "name": "algebra-2",
+      "task": "mmlu/abstract_algebra",
+      "id": "2"
+    },
+    {
+      "name": "security-1473",
+      "task": "mmlu/computer_security",
+      "id": "1473"
+    },
+    {
+      "name": "code-2",
+      "task": "livecodebench/execution",
+      "id": "2"
+    }
+  ],
+  "layers": 16,
+  "decode_steps": 128,
+  "cache_bytes": 8589934592,
+  "chunk_bytes": 1048576,
+  "shuffle_seeds": [
+    1,
+    2,
+    3
+  ],
+  "workers": 3,
+  "controls": "Total HBM data budget, chunk size, cold start, full prefill, backing layout, compiler, compute, issue rules fixed. Only allocation/eviction scope changes; original native HBF-D2D-install-consume and slot-reader fences reused. No bypass, static preload or extra history.",
+  "primary_outcomes": [
+    "hbf_weight_fill_bytes",
+    "expert_fill_bytes",
+    "expert_byte_hit_rate",
+    "mean_decode_batch_ms"
+  ],
+  "interpretation": "HBF weight fill is logical backing-path bytes, not NAND amplification. Batch time is modeled critical path of a depth ablation, not measured full-model TPOT. Seed variability is not request-level uncertainty.",
+  "cache_capacities_gib": [
+    4,
+    8,
+    16
+  ],
+  "nonexpert_cache_bytes": 3221225472,
+  "route": "real",
+  "costs": "Partition strands unused slots and reduces expert pool; extra LRU head plus existing model object kind dispatch; host control time and metadata tags are not hardware calibrated; separate pool occupancy reported.",
+  "baseline": "Reuse previous 4/8/16GiB real runs only after source/system/binary/canonical identity checks; no rerun claimed for archived baseline."
+}

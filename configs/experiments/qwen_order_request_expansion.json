@@ -1,0 +1,157 @@
+{
+  "hypothesis": "Order-specific expert reuse reduces LRU backing traffic on more fixed requests, but effect magnitude and signs must be reported per request.",
+  "selection": "Per-task fixed first10 IDs; request at offset2 reuses prior-session current-binary native evidence after hash checks; other9 rerun. No selection by statistics.",
+  "requests": [
+    {
+      "name": "algebra-0",
+      "task": "mmlu/abstract_algebra",
+      "id": "0"
+    },
+    {
+      "name": "algebra-1",
+      "task": "mmlu/abstract_algebra",
+      "id": "1"
+    },
+    {
+      "name": "algebra-3",
+      "task": "mmlu/abstract_algebra",
+      "id": "3"
+    },
+    {
+      "name": "algebra-4",
+      "task": "mmlu/abstract_algebra",
+      "id": "4"
+    },
+    {
+      "name": "algebra-5",
+      "task": "mmlu/abstract_algebra",
+      "id": "5"
+    },
+    {
+      "name": "algebra-6",
+      "task": "mmlu/abstract_algebra",
+      "id": "6"
+    },
+    {
+      "name": "algebra-7",
+      "task": "mmlu/abstract_algebra",
+      "id": "7"
+    },
+    {
+      "name": "algebra-8",
+      "task": "mmlu/abstract_algebra",
+      "id": "8"
+    },
+    {
+      "name": "algebra-9",
+      "task": "mmlu/abstract_algebra",
+      "id": "9"
+    },
+    {
+      "name": "security-1471",
+      "task": "mmlu/computer_security",
+      "id": "1471"
+    },
+    {
+      "name": "security-1472",
+      "task": "mmlu/computer_security",
+      "id": "1472"
+    },
+    {
+      "name": "security-1474",
+      "task": "mmlu/computer_security",
+      "id": "1474"
+    },
+    {
+      "name": "security-1475",
+      "task": "mmlu/computer_security",
+      "id": "1475"
+    },
+    {
+      "name": "security-1476",
+      "task": "mmlu/computer_security",
+      "id": "1476"
+    },
+    {
+      "name": "security-1477",
+      "task": "mmlu/computer_security",
+      "id": "1477"
+    },
+    {
+      "name": "security-1478",
+      "task": "mmlu/computer_security",
+      "id": "1478"
+    },
+    {
+      "name": "security-1479",
+      "task": "mmlu/computer_security",
+      "id": "1479"
+    },
+    {
+      "name": "security-1480",
+      "task": "mmlu/computer_security",
+      "id": "1480"
+    },
+    {
+      "name": "code-0",
+      "task": "livecodebench/execution",
+      "id": "0"
+    },
+    {
+      "name": "code-1",
+      "task": "livecodebench/execution",
+      "id": "1"
+    },
+    {
+      "name": "code-3",
+      "task": "livecodebench/execution",
+      "id": "3"
+    },
+    {
+      "name": "code-4",
+      "task": "livecodebench/execution",
+      "id": "4"
+    },
+    {
+      "name": "code-5",
+      "task": "livecodebench/execution",
+      "id": "5"
+    },
+    {
+      "name": "code-6",
+      "task": "livecodebench/execution",
+      "id": "6"
+    },
+    {
+      "name": "code-7",
+      "task": "livecodebench/execution",
+      "id": "7"
+    },
+    {
+      "name": "code-8",
+      "task": "livecodebench/execution",
+      "id": "8"
+    },
+    {
+      "name": "code-9",
+      "task": "livecodebench/execution",
+      "id": "9"
+    }
+  ],
+  "layers": 16,
+  "decode_steps": 128,
+  "cache_bytes": 8589934592,
+  "chunk_bytes": 1048576,
+  "shuffle_seeds": [
+    1
+  ],
+  "workers": 4,
+  "primary_outcomes": [
+    "hbf_weight_fill_bytes",
+    "expert_fill_bytes",
+    "expert_byte_hit_rate",
+    "mean_decode_batch_ms"
+  ],
+  "controls": "Same existing scenario, full prefill, capacity, chunk, layout, compute, issue rules; only per-layer decode set order changes.",
+  "inference": "one shuffle seed per request; request-paired bootstrap for locked subset, not global task population; no seed uncertainty claim"
+}

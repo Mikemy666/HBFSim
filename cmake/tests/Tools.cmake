@@ -200,6 +200,26 @@ add_test(
   COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
     -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_three_model_observations.py"
 )
+add_test(
+  NAME moe_reuse_distance_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_reuse_distance.py"
+)
+add_test(
+  NAME moe_hotset_transfer_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_hotsets.py"
+)
+add_test(
+  NAME moe_research_sensitivity_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_research_controls.py"
+)
+add_test(
+  NAME qwen_cache_partition_contracts
+  COMMAND "${Python3_EXECUTABLE}" -B -m unittest discover
+    -s "${CMAKE_SOURCE_DIR}/tests/python/moe" -p "test_cache_partition.py"
+)
 
 add_test(
   NAME qwen_pattern_metrics_contracts

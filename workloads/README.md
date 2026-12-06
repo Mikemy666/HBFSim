@@ -137,3 +137,7 @@ these timings cannot be presented as full Qwen TPOT.
 | `moe/qwen/phase_similarity.py` | Prefill-only rankings evaluated on decode; no future data in candidates. |
 | `moe/qwen/route_transform.py` | Controlled routes preserve phases and move only whole decode expert sets. |
 | `moe/analysis/conditionals.py` | Activation conditionals with explicit row mass and zero-row conventions. |
+| `moe/analysis/hotsets.py` | Deterministic hotset ranks and held-out coverage with explicit ties. |
+| `moe/analysis/reuse_distance.py` | Exact chunk LRU stack distance, independent of cache capacity and timing. |
+| `moe/qwen/cache_partition.py` | Fixed-budget expert/non-expert partition using existing native cache fills. |
+| `moe/qwen/partition_sweep.py` | Execute a fixed-budget role-partition matrix with archived exact commands. |

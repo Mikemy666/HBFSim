@@ -32,7 +32,7 @@ def artifact(path: Path) -> dict:
 
 def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: list[Path],
                  model, requests, router, run_config: dict, cache_bytes: int, chunk_bytes: int,
-                 coverage_config: dict | None = None, physical_heatmap_bins: int = 0, resource_events: bool = False, resource_batch: str | None = None, expert_issue: str = "concurrent", issue_batch: str | None = None) -> dict:
+                 coverage_config: dict | None = None, physical_heatmap_bins: int = 0, resource_events: bool = False, resource_batch: str | None = None, expert_issue: str = "concurrent", issue_batch: str | None = None, nonexpert_cache_bytes: int = 0) -> dict:
     """Reuse the scheduler, physical remapper, bounded cache and session runtime."""
     if scenario not in SCENARIOS:
         raise ValueError(f"unsupported scenario: {scenario}")
@@ -51,7 +51,14 @@ def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: 
     if scenario == "weights-hbf-staged":
         spec = replace(spec, model_weight_tiers={model.model_id: "hbf_cached_hbm"},
                        hbm_model_cache_bytes=cache_bytes, model_load_chunk_bytes=chunk_bytes)
-    placement = DiagnosticPlacement(issue_mode=expert_issue, issue_batch=issue_batch, models=models, spec=spec, hbf_geometry=system.hbf_geometry,
+    placement_type=DiagnosticPlacement
+    partition_args={}
+    if nonexpert_cache_bytes:
+        if scenario!='weights-hbf-staged':raise ValueError('cache partition requires staged scenario alone')
+        from workloads.moe.qwen.cache_partition import PartitionedPlacement
+        placement_type=PartitionedPlacement
+        partition_args['nonexpert_cache_bytes']=nonexpert_cache_bytes
+    placement = placement_type(**partition_args, issue_mode=expert_issue, issue_batch=issue_batch, models=models, spec=spec, hbf_geometry=system.hbf_geometry,
                                    hbm_stripe_bytes=hbm_stripe_bytes(system), router=router)
     policy, timing, prefetch = run_config_from_dict(run_config)
     compiler_type = QwenCoverageCompiler if coverage_config is not None else QwenCompiler
@@ -61,6 +68,10 @@ def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: 
     output.mkdir()
     (output / "batches").mkdir()
     write_json(output / "placement.json", spec.canonical())
+    if nonexpert_cache_bytes:
+        write_json(output/'cache_partition.json',dict(nonexpert_cache_bytes=nonexpert_cache_bytes,
+            expert_cache_bytes=cache_bytes-nonexpert_cache_bytes,total_cache_bytes=cache_bytes,
+            metadata='static model object kind; no route lookahead; two disjoint LRUs using existing fill/install/read fences'))
 
     def archive(batch, mapped, completion):
         overhead = mapped.receipt["policy_overhead"]
@@ -122,12 +133,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--simulator", type=Path, default=ROOT / "build/hbfsim")
     parser.add_argument("--cache-bytes", type=int, default=4 * 1024**3, help="bounded HBM weight cache; staged case only")
     parser.add_argument("--chunk-bytes", type=int, default=1024**2, help="existing LRU cache slot/load granularity")
+    parser.add_argument('--nonexpert-cache-bytes',type=int,default=0,
+                        help='0: unified LRU; positive: fixed non-expert pool inside the SAME total cache budget')
     parser.add_argument("--peak-tflops", type=float, default=None, help="default: ServeLoop DEFAULT_PEAK_TFLOPS (989)")
     parser.add_argument("--efficiency", type=float, default=None, help="default: ServeLoop DEFAULT_EFFICIENCY (0.6)")
     parser.add_argument("--activation-coverage", choices=("off", "model-derived"), default="off",
                         help="modeled external activation traffic; no measured GPU cache or kernel timing")
     parser.add_argument("--out", type=Path, default=None, help="output directory; refuses existing results")
     args = parser.parse_args(argv)
+    if args.nonexpert_cache_bytes and (args.scenarios!=['weights-hbf-staged']
+            or not 0<args.nonexpert_cache_bytes<args.cache_bytes
+            or args.nonexpert_cache_bytes % args.chunk_bytes):
+        parser.error('non-expert partition requires staged scenario and positive whole-slot pools within total cache')
     if not (SERVELOOP_ROOT / "serveloop/__init__.py").is_file():
         parser.error(f"ServeLoop checkout missing: {SERVELOOP_ROOT}; set SERVELOOP_ROOT")
     if args.expert_issue != "concurrent" and args.issue_batch is None:
@@ -190,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         "scenarios": args.scenarios, "original_layers": sample.num_layers, "simulated_layers": args.layers,
         "activation_coverage": args.activation_coverage,
         "route_mode": args.route_mode, "seed": args.seed,
+        "nonexpert_cache_bytes": args.nonexpert_cache_bytes,
         "physical_heatmap_bins": args.physical_heatmap_bins,
         "expert_issue": args.expert_issue, "issue_batch": args.issue_batch,
         "resource_events": args.resource_events, "resource_batch": args.resource_batch,
@@ -212,7 +230,7 @@ def main(argv: list[str] | None = None) -> int:
                      system_paths=paths, model=model, requests=requests, router=router, run_config=run_config,
                      cache_bytes=args.cache_bytes, chunk_bytes=args.chunk_bytes,
                      coverage_config=config if args.activation_coverage == "model-derived" else None,
-                     physical_heatmap_bins=args.physical_heatmap_bins, resource_events=args.resource_events, resource_batch=args.resource_batch, expert_issue=args.expert_issue, issue_batch=args.issue_batch)
+                     physical_heatmap_bins=args.physical_heatmap_bins, resource_events=args.resource_events, resource_batch=args.resource_batch, expert_issue=args.expert_issue, issue_batch=args.issue_batch, nonexpert_cache_bytes=args.nonexpert_cache_bytes)
     write_summary(output)
     print(output.resolve())
     return 0
