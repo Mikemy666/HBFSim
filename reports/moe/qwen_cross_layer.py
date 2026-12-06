@@ -13,7 +13,7 @@ from workloads.moe.qwen.closed_loop import artifact,write_json
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--input',type=Path,default=ROOT/'data/moe/raw/0.json')
+    parser.add_argument('--input',type=Path,default=ROOT/'data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/mmlu/abstract_algebra/0.json')
     parser.add_argument('--relation',choices=('layer','token'),default='layer')
     parser.add_argument('--out',type=Path,required=True)
     args=parser.parse_args()

@@ -92,7 +92,7 @@ def inspect_request(trace: Path, metadata_dir: Path, out: Path, *, request_id: s
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=Path("data/moe/raw/0.json"))
+    parser.add_argument("--input", type=Path, default=Path("data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/mmlu/abstract_algebra/0.json"))
     parser.add_argument("--model-metadata", type=Path,
                         default=Path("data/moe/raw/qwen3_235b_fp8_metadata"))
     parser.add_argument("--request-id", default="0", help="caller-assigned request identity")

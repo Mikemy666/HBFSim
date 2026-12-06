@@ -291,7 +291,7 @@ def render_markdown(report: dict) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    parser.add_argument("--raw", type=Path, default=Path("data/moe/raw/0.json"))
+    parser.add_argument("--raw", type=Path, default=Path("data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/mmlu/abstract_algebra/0.json"))
     parser.add_argument("--scenario", default="weights-hbf-staged")
     parser.add_argument("--batch", type=int, default=1)
     parser.add_argument("--layer", type=int, default=0)

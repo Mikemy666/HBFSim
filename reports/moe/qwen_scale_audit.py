@@ -166,7 +166,7 @@ def audit_run(run: Path, raw: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run", type=Path)
-    parser.add_argument("--raw", type=Path, default=ROOT / "data/moe/raw/0.json")
+    parser.add_argument("--raw", type=Path, default=ROOT / "data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/mmlu/abstract_algebra/0.json")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     report = audit_run(args.run, args.raw)

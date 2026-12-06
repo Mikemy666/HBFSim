@@ -103,7 +103,7 @@ def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=ROOT / "data/moe/raw/0.json")
+    parser.add_argument("--input", type=Path, default=ROOT / "data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/mmlu/abstract_algebra/0.json")
     parser.add_argument("--model-metadata", type=Path, default=ROOT / "data/moe/raw/qwen3_235b_fp8_metadata")
     parser.add_argument("--layers", type=int, default=2, help="first N layers; fewer than 94 is a depth ablation")
     parser.add_argument("--decode-steps", type=int, default=4, help="decode prefix after the complete prefill")
