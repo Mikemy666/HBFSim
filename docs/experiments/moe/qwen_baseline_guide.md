@@ -196,3 +196,37 @@ python3 reports/moe/qwen_cache_partition_compare.py out/你命名的-partition \
 再独立复演统一/每池LRU并核对原生回执；`--projection`需对应同一预留大小。
 `qwen_cache_audit.py`同时支持这两种明确策略，不对未知策略静默使用LRU。
 结果和正负适用范围统一见[实验报告](../experiment_moe_patterns_hbf.md)。
+
+请求扩展与留出诊断使用以下固定配置；每次输出目录必须是新目录：
+
+```bash
+python3 workloads/moe/qwen/order_validation.py \
+  --config configs/experiments/qwen_order_request_expansion.json --out out/你命名的-order-expansion
+python3 workloads/moe/qwen/order_validation.py \
+  --config configs/experiments/qwen_order_validation.json --shuffle-seeds 1 \
+  --out out/你命名的-current-anchors
+python3 reports/moe/qwen_order_population.py out/你命名的-order-expansion \
+  --prior out/你命名的-current-anchors --out out/你命名的-native-population
+python3 workloads/moe/qwen/partition_sweep.py \
+  --config configs/experiments/qwen_cache_partition_expansion.json --out out/你命名的-partition-expansion
+python3 reports/moe/qwen_cache_partition_compare.py out/你命名的-partition-expansion \
+  --baseline-root out/你命名的-order-expansion \
+  --projection out/moe-partition-projection-90request-20261206 --out out/你命名的-partition-expansion-audit
+```
+
+描述符留出配置为`qwen_descriptor_partition_holdout.json`，粗分区直接对照为
+`qwen_coarse_partition_holdout.json`；4GiB容量复制为`qwen_coarse_partition_holdout_4g.json`。
+分区runner实际总容量读取`cache_capacities_gib`并归档每条命令；其中继承的`cache_bytes`不用于分区runner。
+留出统一缓存参考也必须使用相同请求和实际容量：例如代数10，`closed_loop.py --input data/moe/raw/Qwen/Qwen3-235B-A22B-FP8/mmlu/abstract_algebra/10.json --layers 16 --decode-steps 128 --scenarios weights-hbf-staged --cache-bytes 4294967296 --out out/你命名的-baseline/algebra-10-real`。
+8GiB参考将容量改为8589934592，其他参数不变；按对应配置requests清单逐个执行后，比较器用`--baseline-root`指定参考父目录。
+`--projection`只能用于同一预留大小，固定3GiB预测不能用于描述符2309MiB分区。
+
+`cache_warmup.py 已审计比较目录 --out 新目录`输出前16/后续Decode分段，以及全部逐批次/逐角色流量差。
+分段不重置缓存，不把后段称为已证稳态；`lifetime.csv`定位最后一个装入差异批次。
+`native_source_audit.py 矩阵目录... --out 新JSON`检查已归档运行时代码、原始数据、配置和原生二进制的当前哈希，
+报告脚本快照变化另列，不能把这份选定模块快照称为完整环境锁定。
+
+统计补充入口：`order_seed_sensitivity.py --out 新目录`计算全90请求额外种子2/3的精确逻辑流量，
+`pair_chain_sensitivity.py --out 新目录`检查有限随机链长度/种子，
+`phase_window_reliability.py --out 新目录`检查同长度时间/随机分窗。
+这些入口均保留请求边界，不把随机种子或Token当作额外请求；结果不能替代原生时延实验。

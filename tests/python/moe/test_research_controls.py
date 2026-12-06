@@ -7,10 +7,21 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[3]))
 from reports.moe.phase_length_sensitivity import correlate
 from reports.moe.pair_request_bootstrap import top10_share
+from reports.moe.phase_window_reliability import split_actual_pairs
 
 
 @unittest.skipUnless(find_spec('numpy'),'requires declared numpy analysis extra')
 class ResearchControlTests(unittest.TestCase):
+    def test_random_window_split_preserves_actual_edges_and_disjoint_pair_ids(self):
+        left = list(range(10))
+        right = list(range(1, 11))
+        a, b, c, d = split_actual_pairs(left, right, 4, 7)
+        self.assertEqual((len(a), len(c)), (4, 4))
+        self.assertFalse(set(a) & set(c))
+        self.assertTrue(all(y == x + 1 for x, y in zip(a + c, b + d)))
+        with self.assertRaises(ValueError):
+            split_actual_pairs(left, right, 6, 7)
+
     def test_pooled_top10_recomputed_after_request_resampling(self):
         import numpy as np
         # 10 slots => one top slot. Each request is individually 100% sparse,

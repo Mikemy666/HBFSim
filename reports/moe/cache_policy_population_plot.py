@@ -2,6 +2,7 @@
 """Paired-request native policy benefits and costs with all counterexamples."""
 import argparse
 import csv
+import json
 from pathlib import Path
 import sys
 
@@ -17,6 +18,7 @@ def main():
     from matplotlib.ticker import PercentFormatter
     with (args.results/'request_summary.csv').open() as f:summary=list(csv.DictReader(f))
     with (args.results/'paired_effects.csv').open() as f:effects=list(csv.DictReader(f))
+    manifest=json.loads((args.results/'manifest.json').read_text())
     policies=list(dict.fromkeys(r['policy'] for r in summary));tasks=['mmlu/abstract_algebra','mmlu/computer_security','livecodebench/execution'];labels=['Algebra','Security','Code']
     fig,axes=plt.subplots(1,2,figsize=(11,4),sharey=True,constrained_layout=True)
     width=.7/len(policies)
@@ -32,11 +34,11 @@ def main():
         ax.set_xticks(range(3),labels);ax.set_title(title);ax.axhline(0,color='black',linewidth=.8)
         ax.yaxis.set_major_formatter(PercentFormatter(1));ax.grid(axis='y',alpha=.2)
     axes[0].set_ylabel('1 − candidate / unified LRU (same-budget paired request)');axes[-1].legend(fontsize=8)
-    fig.suptitle('All native paired requests retained, including negative outcomes\nDots=requests; pointwise empirical request bootstrap; fixed-ID subset, not task-population or calibrated hardware inference',fontsize=11)
+    fig.suptitle(f"Native paired requests retained (n={manifest['requests']}, {manifest['capacity_bytes']/2**30:g} GiB weight-cache data), including negative outcomes\nDots=requests; pointwise empirical request bootstrap; fixed-ID subset, not task-population or calibrated hardware inference",fontsize=11)
     fig.savefig(args.results/'fig_native_policy_request_effects.png',dpi=180);plt.close(fig)
     write_json(args.results/'plot_manifest.json',dict(script=artifact(Path(__file__)),input=artifact(args.results/'manifest.json'),
         uncertainty='request-paired bootstrap; n and negative count retained inCSV; small3-request holdout per task is diagnostic only',
-        labels='coarse fixed3GiB partition vs descriptor-sized reservation, each compared with SAME unified baseline; no new-budget oracle'))
+        labels=dict(policies=policies,capacity_bytes=manifest['capacity_bytes'],reference='same-budget unified baseline; no new-budget oracle')))
 
 
 if __name__ == "__main__":

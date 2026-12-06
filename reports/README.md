@@ -93,3 +93,14 @@ host roundtrip cost.
 | `moe/cache_partition_plot.py` | Native cache-policy benefits, negative outcomes and stranded data capacity. |
 | `moe/cache_policy_population.py` | Combine audited same-budget cache interventions with paired request intervals. |
 | `moe/cache_policy_population_plot.py` | Paired-request native policy benefits and costs with all counterexamples. |
+| `moe/cache_warmup.py` | Independently replay native policy counters and separate startup, later and per-batch effects. |
+| `moe/cache_warmup_plot.py` | Startup/later diagnostic bars retaining all held-out request outcomes. |
+| `moe/qwen_order_population_plot.py` | Native order effects over thirty fixed requests, with paired request intervals and all dots. |
+| `moe/pair_chain_sensitivity.py` | Seed/length sensitivity of finite margin-preserving pair controls, with archived-count reproduction. |
+| `moe/pair_chain_plot.py` | Predeclared-layer pair bars with actual finite-chain seed/length ranges. |
+| `moe/cache_marginal_value.py` | Per-request logical backing traffic saved per added cache byte, separated by weight role. |
+| `moe/native_source_audit.py` | Require current runtime/input/native hashes across every completed matrix; disclose changed non-runtime report snapshots. |
+| `moe/phase_window_reliability.py` | Same-size chronological/random actual-transition split diagnostic with disjoint pair indices. |
+| `moe/order_seed_sensitivity.py` | Additional exact logical shuffle seeds over all90 requests, averaging within request and reconciling archived native counters. |
+| `moe/depth_capacity_sensitivity.py` | Fixed held-out9 depth32 logical reuse-distance capacity diagnostic. |
+| `moe/depth_capacity_results.py` | Join depth32 native audits and exact logical counters, keeping single-request timing scope explicit. |

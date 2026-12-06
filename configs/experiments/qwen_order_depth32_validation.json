@@ -1,0 +1,27 @@
+{
+  "hypothesis": "Doubling retained depth increases full weight chunk reuse distances; a fixed8GiB cache may lose order benefits while16GiB can recover them. Tests capacity-bound mechanism, not new policy.",
+  "selection": "Single fixed offset10 algebra request, selected before32-layer outputs as a depth mechanism diagnostic; not population inference or favorable-case selection.",
+  "requests": [
+    {
+      "name": "algebra-10",
+      "task": "mmlu/abstract_algebra",
+      "id": "10"
+    }
+  ],
+  "layers": 32,
+  "decode_steps": 128,
+  "cache_bytes": 8589934592,
+  "chunk_bytes": 1048576,
+  "shuffle_seeds": [
+    1
+  ],
+  "workers": 2,
+  "controls": "Same full prefill, weight objects, cache policy, capacity, chunk size, layout, system, compute assumptions and issue policy. Shuffle complete selected decode sets independently within each physical layer; preserve per-layer activation and coactivation multisets. No prefetch or resource-event tracing.",
+  "primary_outcomes": [
+    "hbf_weight_fill_bytes",
+    "expert_fill_bytes",
+    "expert_byte_hit_rate",
+    "mean_decode_batch_ms"
+  ],
+  "interpretation": "HBF weight fill is logical backing-path bytes, not NAND amplification. Batch time is modeled critical path of a depth ablation, not measured full-model TPOT. Seed variability is not request-level uncertainty."
+}

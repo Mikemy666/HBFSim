@@ -71,15 +71,18 @@ def project(arguments):
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--out',type=Path,required=True)
     parser.add_argument('--workers',type=int,default=4)
+    parser.add_argument('--config',type=Path,default=ROOT/'configs/experiments/qwen_cache_partition.json',
+                        help='locked reservation config; use descriptor holdout config to test its derived size, never fit to target outcomes')
     parser.add_argument('--selection',type=Path,default=ROOT/'out/moe-four-model-temporal-order-20261206/manifest.json')
     parser.add_argument('--unified',type=Path,default=ROOT/'out/moe-qwen-reuse-results-90request-20261206')
     args=parser.parse_args();locked=json.loads(args.selection.read_text());args.out.mkdir(parents=True,exist_ok=False)
     sources=[s for s in locked['sources'] if s['model']=='Qwen/Qwen3-235B-A22B-FP8'];caps=[g*2**30 for g in (4,8,16)]
-    config=json.loads((ROOT/'configs/experiments/qwen_cache_partition.json').read_text());fixed=config['nonexpert_cache_bytes']
-    write_json(args.out/'plan.json',dict(source=artifact(args.selection),config=artifact(ROOT/'configs/experiments/qwen_cache_partition.json'),
+    config=json.loads(args.config.read_text());fixed=config['nonexpert_cache_bytes']
+    if fixed<=0 or fixed>=min(caps) or fixed%2**20:raise ValueError('reservation must fit every capacity in whole1MiB slots')
+    write_json(args.out/'plan.json',dict(source=artifact(args.selection),config=artifact(args.config),
         compiler_provenance=compiler_provenance(),
         script=artifact(Path(__file__)),capacities=caps,nonexpert_cache_bytes=fixed,
-        scope='same fixed3GiB split on ALL90 Qwen requests, full prefill+decode, 16layers; no tuning by target outcomes',
+        scope='same locked reservation from config on ALL90 Qwen requests, full prefill+decode,16layers; no tuning by target outcomes',
         classification='exact logical per-pool LRU; does not predict transfer overlap, native slot pinning or performance'))
     rows=[];batches=[]
     with ProcessPoolExecutor(max_workers=args.workers) as pool:

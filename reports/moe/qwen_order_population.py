@@ -28,7 +28,7 @@ def write_csv(path,rows):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('expansion',type=Path)
-    parser.add_argument('--prior',type=Path,default=ROOT/'out/moe-order-validation-20261206')
+    parser.add_argument('--prior',type=Path,default=ROOT/'out/moe-order-current-version-anchor-20261206')
     parser.add_argument('--distances',type=Path,default=ROOT/'out/moe-qwen-reuse-distance-90request-20261206')
     parser.add_argument('--out',type=Path,required=True)
     args=parser.parse_args();matrix=read(args.expansion/'matrix.json');completed=read(args.expansion/'completed.json')
@@ -65,7 +65,7 @@ def main():
             metric=reduce_reads(reads,durations)
             if metric['hbf_logical_read_bytes']!=int(row['hbf_weight_fill_bytes']):raise ValueError('native summary byte mismatch')
             rows.append(dict(task=request['task'],request=request['id'],route=route,
-                source_run=str(run.resolve()),source_session='prior3a63d4d' if root==args.prior else 'current-expansion',
+                source_run=str(run.resolve()),source_session='current-version-offset2-anchor' if root==args.prior else 'current-expansion',
                 hbf_fill_bytes=int(row['hbf_weight_fill_bytes']),expert_fill_bytes=int(row['expert_fill_bytes']),
                 expert_hit_rate=float(row['expert_byte_hit_rate']),mean_decode_batch_ms=float(row['mean_decode_batch_ms']),
                 hbf_scheduler_wait_work_ns=scheduler,**metric))
@@ -90,7 +90,7 @@ def main():
     write_json(args.out/'manifest.json',dict(matrix=artifact(args.expansion/'matrix.json'),sources=sources,
         script=artifact(Path(__file__)),native_distance_equivalence=native_equivalence,
         classification='Measured in simulator; 30 fixed source requests ×real/shuffle(seed1), 16layers,8GiB,1MiB,complete prefill+128decode',
-        historical='offset2 per task reuses prior native run only after source/system/binary hash checks and logical-counter agreement; no native rerun claimed for those6 runs',
+        historical='offset2 per task rerun with current closed_loop default unified path; prior-run identity comparison archived separately; no mixed-version native population',
         uncertainty='request-paired ratio before2000-draw seed20261206 bootstrap; fixed first10 IDs not random population, intervals empirical; one seed no RNG-seed uncertainty estimate',
         limits='Qwen depth ablation and modeled compute only, not other model native performance/full-model TPOT; negative outcomes retained, wait work not critical path'))
 

@@ -109,7 +109,7 @@ def main():
         checks='same original source, system, native executable, canonical inputs, EVERY logical operation/dependency, and total HBM data budget; independent per-pool LRU counters and native transfer conservation',
         intervention='fixed allocation/eviction scope, disjoint HBM slot pools; HBM slot addresses/fill set may change as a consequence, backing layout stays identical',
         cost='stranded partition slots, expert capacity sacrificed, second LRU head; host control CPU time/metadata implementation not hardware calibrated; no extra data or preload',
-        scope='three predetermined requests and three capacities; descriptive paired experiment, no population CI or new policy generality claim'))
+        scope=dict(requests=len(matrix['config']['requests']),capacities_gib=matrix['config']['cache_capacities_gib'],interpretation='source-matrix paired experiment; no population CI or new policy generality claim')))
 
 
 if __name__ == "__main__":
