@@ -32,7 +32,7 @@ def artifact(path: Path) -> dict:
 
 def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: list[Path],
                  model, requests, router, run_config: dict, cache_bytes: int, chunk_bytes: int,
-                 coverage_config: dict | None = None, physical_heatmap_bins: int = 0, resource_events: bool = False, resource_batch: str | None = None, expert_issue: str = "concurrent", issue_batch: str | None = None, nonexpert_cache_bytes: int = 0) -> dict:
+                 coverage_config: dict | None = None, physical_heatmap_bins: int = 0, resource_events: bool = False, resource_batch: str | None = None, expert_issue: str = "concurrent", issue_batch: str | None = None, nonexpert_cache_bytes: int = 0, expert_layout: str = 'default', observe_hbf_batch: str | None = None, layout_affinity=None) -> dict:
     """Reuse the scheduler, physical remapper, bounded cache and session runtime."""
     if scenario not in SCENARIOS:
         raise ValueError(f"unsupported scenario: {scenario}")
@@ -58,6 +58,11 @@ def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: 
         from workloads.moe.qwen.cache_partition import PartitionedPlacement
         placement_type=PartitionedPlacement
         partition_args['nonexpert_cache_bytes']=nonexpert_cache_bytes
+    if expert_layout!='default' or observe_hbf_batch is not None:
+        if nonexpert_cache_bytes:raise ValueError('layout control cannot mix partition intervention')
+        from workloads.moe.qwen.layout_control import LayoutControlPlacement
+        placement_type=LayoutControlPlacement
+        partition_args.update(expert_layout=expert_layout,observe_hbf_batch=observe_hbf_batch,layout_affinity=layout_affinity)
     placement = placement_type(**partition_args, issue_mode=expert_issue, issue_batch=issue_batch, models=models, spec=spec, hbf_geometry=system.hbf_geometry,
                                    hbm_stripe_bytes=hbm_stripe_bytes(system), router=router)
     policy, timing, prefetch = run_config_from_dict(run_config)
@@ -72,6 +77,10 @@ def run_scenario(*, output: Path, scenario: str, simulator: Path, system_paths: 
         write_json(output/'cache_partition.json',dict(nonexpert_cache_bytes=nonexpert_cache_bytes,
             expert_cache_bytes=cache_bytes-nonexpert_cache_bytes,total_cache_bytes=cache_bytes,
             metadata='static model object kind; no route lookahead; two disjoint LRUs using existing fill/install/read fences'))
+
+    if hasattr(placement,'layout_records'):
+        write_json(output/'expert_layout.json',dict(mode=expert_layout,records=placement.layout_records,
+            semantics='equal-size immutable expert extents permuted only; nonexpert addresses,capacity,cache slots and logical demand unchanged'))
 
     def archive(batch, mapped, completion):
         overhead = mapped.receipt["policy_overhead"]
@@ -140,7 +149,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--activation-coverage", choices=("off", "model-derived"), default="off",
                         help="modeled external activation traffic; no measured GPU cache or kernel timing")
     parser.add_argument("--out", type=Path, default=None, help="output directory; refuses existing results")
+    parser.add_argument('--expert-layout',choices=['default','expert-interleaved','prefill-affinity'],default='default')
+    parser.add_argument('--layout-profile',type=Path,help='separate training request; only its prefill fits the static affinity control')
+    parser.add_argument('--observe-hbf-batch',help='retain HBF parent arrival/start/finish for one batch or * for all')
     args = parser.parse_args(argv)
+    if (args.expert_layout=='prefill-affinity') != (args.layout_profile is not None):
+        parser.error('prefill-affinity alone requires layout-profile')
+    if args.layout_profile is not None and args.layout_profile.resolve()==args.input.resolve():
+        parser.error('layout training request must differ from evaluation request')
+    if args.observe_hbf_batch is not None and args.observe_hbf_batch not in {'*',*(str(i) for i in range(args.decode_steps+1))}:
+        parser.error('observe-hbf-batch must identify a simulated batch or *')
+    if (args.expert_layout!='default' or args.observe_hbf_batch is not None) and (args.scenarios!=['weights-hbf-staged'] or args.nonexpert_cache_bytes):
+        parser.error('layout/parent observation control requires staged unified cache alone')
     if args.nonexpert_cache_bytes and (args.scenarios!=['weights-hbf-staged']
             or not 0<args.nonexpert_cache_bytes<args.cache_bytes
             or args.nonexpert_cache_bytes % args.chunk_bytes):
@@ -172,6 +192,10 @@ def main(argv: list[str] | None = None) -> int:
     config = json.loads((args.model_metadata / "config.json").read_text())
     index = json.loads((args.model_metadata / "model.safetensors.index.json").read_text())
     model = build_model(config, index, audit, layers=args.layers)
+    layout_affinity=None
+    if args.layout_profile is not None:
+        from workloads.moe.qwen.layout_control import prefill_affinity
+        layout_affinity=prefill_affinity(args.layout_profile,layers=args.layers,experts=config['num_experts'],total_layers=config['num_hidden_layers'])
     sample = parse_routing(args.input, request_id="sample_0", num_layers=config["num_hidden_layers"],
                            num_experts=config["num_experts"], top_k=config["num_experts_per_tok"])
     from workloads.moe.qwen.route_transform import transform
@@ -208,6 +232,8 @@ def main(argv: list[str] | None = None) -> int:
         "activation_coverage": args.activation_coverage,
         "route_mode": args.route_mode, "seed": args.seed,
         "nonexpert_cache_bytes": args.nonexpert_cache_bytes,
+        "expert_layout": args.expert_layout, "observe_hbf_batch": args.observe_hbf_batch,
+        "layout_profile": None if args.layout_profile is None else artifact(args.layout_profile),
         "physical_heatmap_bins": args.physical_heatmap_bins,
         "expert_issue": args.expert_issue, "issue_batch": args.issue_batch,
         "resource_events": args.resource_events, "resource_batch": args.resource_batch,
@@ -230,7 +256,7 @@ def main(argv: list[str] | None = None) -> int:
                      system_paths=paths, model=model, requests=requests, router=router, run_config=run_config,
                      cache_bytes=args.cache_bytes, chunk_bytes=args.chunk_bytes,
                      coverage_config=config if args.activation_coverage == "model-derived" else None,
-                     physical_heatmap_bins=args.physical_heatmap_bins, resource_events=args.resource_events, resource_batch=args.resource_batch, expert_issue=args.expert_issue, issue_batch=args.issue_batch, nonexpert_cache_bytes=args.nonexpert_cache_bytes)
+                     physical_heatmap_bins=args.physical_heatmap_bins, resource_events=args.resource_events, resource_batch=args.resource_batch, expert_issue=args.expert_issue, issue_batch=args.issue_batch, nonexpert_cache_bytes=args.nonexpert_cache_bytes, expert_layout=args.expert_layout, observe_hbf_batch=args.observe_hbf_batch, layout_affinity=layout_affinity)
     write_summary(output)
     print(output.resolve())
     return 0

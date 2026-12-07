@@ -25,44 +25,39 @@ def main():
         with path.open() as f:return list(csv.DictReader(f))
     slides=[]
     def slide(title,body,note):slides.append((title,body,note))
-    slide('真实 MoE 路由如何影响 HBF？','<p class="lead">局部性 → 缓存过滤 → 物理服务 → 受控验证</p><p>Qwen3-235B-A22B-FP8 · 阶段实验汇报 · 2026-12-06</p><p class="claim">已验证缓存与顺序收益；尚未得到新调度或新准入的原生加速。</p>', '先讲已观察到的现象与对照，不把观测接口开发当成新算法收益。')
-    slide('先限定结论适用范围',table(['层次','输入与规模'],[
-        ['离线画像','3 任务 × 2 请求；94 层；128 Decode 步；Prefill 20–102'],
-        ['存储主实验','代数 / 安全 / 代码各一请求；前16层；完整 Prefill + 128 Decode'],
-        ['固定配置','128 GiB HBM + 512 GiB HBF；8 GiB 权重缓存；1 MiB 块'],
-        ['时间边界','无真实到达/消费 Deadline；计算采用 Roofline 假设'],
-        ['统计边界','多个种子 ≠ 多个请求；深度截取批次时间 ≠ 完整 GPU TPOT']]),'完整模型对象约220.25 GiB，128 GiB HBM放不下。原代数容量组另比较4/8/16 GiB。')
-    rows=read('out/moe-multirequest-20261205/task_summary.csv')
-    metrics=['top10_activation_share','adjacent_overlap_recall','prefill_recall16']
-    tasks=['mmlu/abstract_algebra','mmlu/computer_security','livecodebench/execution']
-    slide('六请求：偏斜和复用都可观测',table(['任务','Top 10% 激活','相邻重叠召回','Prefill Top16 覆盖'],
-        [[task]+[f"{float(next(r['mean'] for r in rows if r['task']==task and r['metric']==metric)):.2%}" for metric in metrics] for task in tasks])+
-        '<p>Derived from trace。每层专家独立统计；各任务仅两请求，报告均值与范围，不做总体显著性结论。</p>', '共激活也已统计，但未使用保持边际热度的随机基线证明额外亲和性。')
-    slide('容量决定统计复用能否兑现',figure('out/moe-patterns-128-20261205/analysis/fig_h2_cache_capacity.png','原代数请求：16层、128步，4/8/16 GiB LRU 容量对照')+
-        '<p class="claim">4 GiB 零命中不代表没有复用。专家命中率：0% → 51.64% → 82.25%。</p>', '图中 Weight byte hit 是所有权重，不是专家独立命中率；Prefill状态保留。只改容量，不称新策略优化。')
-    route_rows=[]
-    for label,path in [('代数','out/moe-patterns-128-20261205/analysis/comparison.csv'),('安全','out/moe-task0-multiseed-20261206/comparison.csv'),('代码','out/moe-task1-multiseed-20261206/comparison.csv')]:
-        rows=read(path);real=next(r for r in rows if r['route']=='real' and int(r['cache_bytes'])==8*1024**3)
-        shuffled=[int(r['hbf_weight_fill_bytes'])/1024**3 for r in rows if r['route']=='shuffled']
-        route_rows.append([label,f"{int(real['hbf_weight_fill_bytes'])/1024**3:.2f}",f'{min(shuffled):.2f}–{max(shuffled):.2f}',len(shuffled)])
-    slide('打乱时间顺序后，HBF读取更多',table(['请求','Real GiB','Shuffled GiB','种子数'],route_rows)+
-        '<p>固定16层、128步、8 GiB；同请求同层打乱完整专家集合。</p><p class="claim">总热度与同 Token 共激活保持，原始顺序收益在三个请求的所有种子上出现。</p>', 'Decode汇总，Prefill保留。跨任务保留不同提示长度，不能只归因任务标签。Fixed-route是人工重复路由，不是Dense。')
-    slide('累计流量均匀，不代表没有瞬时等待',figure('out/moe-h1-default-20261205/plane-analysis/fig_h1_plane_bytes.png','所有物理HBF读取（含元数据）；不是专家独立热度或忙碌率')+
-        '<p>Decode 最大/平均读取字节比：Channel 1.010，Plane 1.012。</p>', '每批热图字节守恒，热图开关不改变结果。资源事件用于进一步区分等待与服务。没有布局反事实实验。')
-    slide('减少排队，不等于缩短关键路径',table(['两层第4步','默认并发','保守串行','Miss-only','窗口2/4'],[
-        ['模拟批次 ms','0.3564','0.4018','0.3886','0.3564'],
-        ['HBF读取字节','相同','相同','相同','相同']])+
-        '<p class="claim">窗口2排队工作量下降约71.6%，完成时间没有改善。</p><p>等待工作量可跨请求重叠，不能当成GPU Stall或可消除的关键路径。</p>', '保守串行等HBM消费，miss-only等实际miss安装；窗口为固定通道，并非Ready-Plane。选定小探针，不推广为所有调度策略无效。')
-    slide('可预测性是机会，还不是预取收益',table(['原请求 Top16 留出评估','条件候选覆盖','训练热度基线'],[
-        ['跨层（前64步训练、后64步评估）','71.54%','51.77%'],
-        ['跨Token（严格转移边界）','61.79%','51.68%']])+
-        '<p>候选不使用评估期目标。六请求都分别内部训练/评估，不是条件模型的跨请求泛化。</p><p class="claim">没有可信消费 Deadline，只报告覆盖率，不报告 Timely Recall。</p>', 'Prefill热度候选及源专家冷启动/并列边界均有明确口径。未构建在线预取控制器。')
-    slide('热集合迁移依赖请求与任务',figure('out/moe-task-transfer-20261205/plots/fig_task_transfer.png','源请求完整Decode热度选Top16，评估其他请求；对角线也排除自身请求')+
-        '<p>30个有向独立请求配对；部分跨任务方向低于均匀候选12.5%期望。</p>', '每任务仅两请求，源完整Decode在目标之前可用是部署假设。不能直接称缓存驻留收益。')
-    slide('离线新准入有收益，也有退化',table(['请求','估计读取量相对LRU'],[
-        ['代数','减少3.30%'],['安全','减少3.32%'],['代码','增加7.93%']])+
-        '<p>固定8 GiB、1 MiB；第二次访问才准入，驻留仍LRU。</p><p class="claim">尚未模拟实际旁路、DMA、槽位时序及额外历史成本，不宣称性能改进。</p>', 'LRU每批计数与原生回执匹配。不同请求方向不一致，不选择性报告前两条。')
-    slide('本轮结论与下一步', '<ol><li>真实路由有规律，且时间顺序能影响当前系统的HBF读取。</li><li>容量与缓存过滤决定哪些专家真正参与HBF竞争。</li><li>竞争存在，但当前干预未得到关键路径加速。</li><li>下一阶段优先公平预算的原生准入；布局必须先有瓶颈依据。</li></ol><p>未完成：布局对照、原生新准入收益、条件模型跨请求泛化、请求P95重采集、Ready-Plane、及时预取。</p>', 'Patterns behind Chaos是画像参考。HBFWeave主要稀疏KV，当前权重装入和固定窗口不等价。不要声称战胜已有机制。')
+    slide('真实 MoE 路由如何影响 HBF？','<p class="lead">访问规律 → 缓存过滤 → 物理服务 → 受控验证</p><p>四模型356请求 · 原始整体目标实验 · 2026-12-07</p><p class="claim">复现保证准确性；多模型限定适用范围；HBF对照检验实际影响。</p>','不以提出新算法或获得正收益作为完成条件。')
+    slide('数据、样本与计时范围',table(['层次','实际范围'],[
+        ['画像','Qwen90 / R1-AWQ86 / Llama4 90 / Kimi90，共356请求'],
+        ['数据边界','固定代数0–29、安全1471–1500、代码0–29；4缺层排除，9短Decode保留'],
+        ['原生主样本','30请求Real/Shuffled；16层、128步、8GiB统一LRU、1MiB槽'],
+        ['新布局对照','3固定评估请求×3布局；16层/128步；训练另取固定请求Prefill'],
+        ['计时边界','依赖与Roofline假设；不是完整GPU TPOT，没有真实消费deadline']]),'Token、层、随机种子不是独立请求；布局3请求不能代替任务总体。')
+    slide('时间顺序贡献不全由热度造成',figure('out/moe-four-model-temporal-order-20261206/fig_order_grouped_bars.png','四模型12组相邻复用：真实与保持完整专家集合的置乱参考')+
+        '<p>相邻Token复用超出精确热度保持随机期望约12.9–18.1百分点；距离增加后贡献减弱。</p>','完整专家集合置乱保持热度与同Token共激活；固定ID经验区间不保证任务总体覆盖。')
+    slide('高条件CDF不等于额外跨请求信息',figure('out/moe-stage3-final-figures-20261207/fig_conditional_heldout_extra_mass.png','独立请求训练条件排名，与同候选数目标边际热度比较')+
+        '<p>条件信息明显缩小；Llama/Kimi部分任务为负。专家对集中保留额外证据，但有限链与区间校准仍有边界。</p>','不把描述性集中直接称可部署预测收益；Top1没有同Token专家对。')
+    slide('短距复用与窗口热点变化可以并存',figure('out/moe-hbf-impact-final-figures-20261207/fig_window_hotspot_persistence.png','32Token完整窗口，真实相邻热点重叠低于保持热度的置乱')+
+        '<p>352请求可定义窗口关系；Top20%重叠低约4.06–10.11百分点。尾部和零计数并列单列。</p>','只置乱参与比较的完整前缀，剩余尾部不混入；单一窗口长度不能证明语义漂移。')
+    slide('容量决定复用能否兑现为HBF收益',figure('out/moe-order-30request-population-20261206/fig_native_order_request_effects.png','原生30请求Real/Shuffled受控对照')+
+        '<p>8GiB：Real相对Shuffled平均装入少约25.70%/25.87%/31.48%，Decode时间少19.26%/19.77%/23.98%。</p>','代数/安全/代码顺序。4GiB专家驻留受容量限制；Fixed为人工重复路由，不能当Dense。')
+    slide('先核验变量只改变地址',table(['不变项','已检查内容'],[
+        ['逻辑工作负载','9条件1161批，操作、依赖、对象身份/字节一致'],
+        ['缓存','每批LRU状态、命中、装入、逐出与槽身份一致'],
+        ['地址','非专家不变，等尺寸专家extent集合完全守恒'],
+        ['训练','另一条固定请求Prefill，不用测试Decode'],
+        ['物理测量','第16步7704父读取逐事务/Plane页事件精确匹配']]),'专家共激活布局只优化静态同Plane页对代理分数，既非最优解，也非关键路径目标。')
+    slide('条带布局使每个专家覆盖全部Plane',figure('out/moe-hbf-impact-final-figures-20261207/fig_layout_physical_load_and_busy.png','累计读取max/mean与实际服务忙碌并集分开')+
+        '<p>单专家横跨1024Plane；静态专家容量max/mean约1.000434。仍有瞬时Subarray等待，不能由累计均匀推出无竞争。</p>','Channel与array是不同资源日历；忙碌占窗不是GPU stall或带宽瓶颈份额。')
+    slide('地址改变，整体时间效应很小',figure('out/moe-hbf-impact-final-figures-20261207/fig_layout_time_and_read_latency.png','三布局对照；完整父读取finish−arrival P95')+
+        '<p>完整128步Decode时间差−0.1311%至+0.0603%；共激活布局3例均轻微减少，不能称通用或实用加速。</p>','9条件约122万父读取逐批对账原生时延和。过去start→finish不含入口排队，不补造旧P95。')
+    pair_rows=read('out/moe-layout-pair-impact-20261207/pair_competition_summary.csv')
+    selected=[r for r in pair_rows if r['run'].endswith('-default') and r['scope']=='both_hbf_miss_pairs']
+    slide('共激活频率不能跳过缓存过滤',table(['默认第16步','双方miss专家对','有等待/服务重叠对','层内平均Spearman'],
+        [[r['run'].removesuffix('-default'),r['pairs'],r['pairs_with_wait_overlap'],f"{float(r['mean_within_layer_spearman']):+.3f}"] for r in selected])+
+        '<p>全active对相关为负，双方miss子集方向因任务而变；两者不能混用。共享Plane不等于同时间占用，累加等待不等于关键路径。</p>','每例448active对；只观测一个Token，无p值/总体/因果主张。发行时序与元数据局部性也影响结果。')
+    slide('候选覆盖与补读成本一起报告',figure('out/moe-hbf-impact-final-figures-20261207/fig_prefill_candidate_coverage_and_cost.png','90请求×4/8/16GiB×每层5/10/20候选，810离线条件')+
+        '<p>8GiB全部270条件未减少总读取；16GiB有94条件/38不同请求减少。16层N20占5.94GiB槽，94层同N静态权重约33.06GiB。</p>','一次性边界插入的离线LRU，不是原生预取；无deadline，无TimelyRecall或时间收益。')
+    slide('结论与下一步实验依据','<ol><li>复用能降低HBF搬运，但必须满足容量/间隔约束。</li><li>默认页条带已分散容量与流量；extent重排效应很小。</li><li>共激活竞争存在，须联合缓存过滤、发行时序和关键完成边界。</li><li>预测覆盖必须付补读和驻留成本，尚不足以支持新预取方案。</li></ol><p>未知：同语义跨语言、作者精确聚合、真实GPU时序、Ready-Plane/及时预取等价直接比较。</p>','原始整体任务是画像与受控HBF实验；新优化算法不是必须交付。后续优先核验深度/实际预算/测量时间，而不是盲目搜索正收益。')
     slides_html=[]
     for i,(title,body,note) in enumerate(slides,1):
         slides_html.append(f'<section class="slide" id="s{i}"><header><span>HBF × MoE / {i:02d}</span><h1>{escape(title)}</h1></header><main>{body}</main><aside><b>讲述提示：</b>{escape(note)}</aside><footer>{i} / {len(slides)} · 模拟与推导证据，不是硬件测量</footer></section>')
@@ -75,4 +70,5 @@ body{margin:0;background:#e9eef4;color:#15253b;font-family:system-ui,"Noto Sans 
     print(f'{len(slides)} slides; {len(assets)} evidence assets')
 
 
-if __name__=='__main__':main()
+if __name__ == "__main__":
+    main()

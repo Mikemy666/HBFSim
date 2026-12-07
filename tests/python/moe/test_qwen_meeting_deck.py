@@ -29,7 +29,7 @@ class MeetingDeckTests(unittest.TestCase):
             parser=DeckParser();parser.feed((out/'meeting.html').read_text())
             manifest=json.loads((out/'sources.json').read_text())
             self.assertEqual(parser.slides,manifest['slides'])
-            self.assertEqual(parser.slides,11)
+            self.assertEqual(parser.slides,12)
             self.assertEqual(parser.scripts,0)
             expected=[r['sha256'] for r in manifest['sources'] if r['path'].endswith('.png')]
             actual=[hashlib.sha256(base64.b64decode(image.split(',',1)[1])).hexdigest() for image in parser.images]

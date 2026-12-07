@@ -3,6 +3,7 @@
 import argparse
 import csv
 import json
+import math
 from pathlib import Path
 import sys
 ROOT=Path(__file__).resolve().parents[2]
@@ -39,6 +40,7 @@ def main():
         run=args.matrix/name
         workflow=json.loads((run/'workflow.json').read_text())
         reads=[];durations=[];scheduler=0.;hit=requested=0
+        parent_latencies=[];observed_all=True;parent_queue=physical_bytes=0
         origins=[]
         for index in range(1,workflow['decode_steps']+1):
             root=run/'weights-hbf-staged/batches'/f'{index:04d}'
@@ -48,11 +50,26 @@ def main():
             counters=r['state_after']['weight_cache']['batch_counters']
             if read['logical_bytes']!=counters.get('fill_bytes',0):raise ValueError('HBF fill byte mismatch')
             reads.append(read);durations.append(c['blocking_finish_ns']-c['batch_origin_ns'])
+            parent_queue+=read['queue_wait_work_ns']
+            physical_bytes+=c['device_delta']['hbf']['physical_read_bytes']
+            timings={t['id']:t for t in c['observed_timings']}
+            parents=r['hbf_read_origins']
+            if all(p['transaction_id'] in timings and 'arrival_ns' in timings[p['transaction_id']] for p in parents):
+                values=[timings[p['transaction_id']]['finish_ns']-timings[p['transaction_id']]['arrival_ns'] for p in parents]
+                if len(values)!=read['transactions'] or not math.isclose(sum(values),read['latency_work_ns'],rel_tol=1e-10,abs_tol=1e-3):
+                    raise ValueError('observed parent latency does not conserve native sum')
+                parent_latencies.extend(values)
+            else:observed_all=False
             scheduler+=c['device_delta']['hbf']['stage_work']['scheduler_queue_wait_work_ns']
             hit+=counters.get('hit_bytes',0);requested+=counters.get('hit_bytes',0)+counters.get('miss_requested_bytes',0)
             origins.append(artifact(root/'completion.json'))
-        rows.append(dict(run=name,decode_batches=len(reads),**reduce_reads(reads,durations),
-                         weight_byte_hit_rate=hit/requested,hbf_scheduler_wait_work_ns=scheduler))
+        reduced=reduce_reads(reads,durations)
+        if observed_all and parent_latencies:
+            reduced['parent_p95_latency_ns']=sorted(parent_latencies)[math.ceil(.95*len(parent_latencies))-1]
+        rows.append(dict(run=name,decode_batches=len(reads),**reduced,
+                         weight_byte_hit_rate=hit/requested,hbf_scheduler_wait_work_ns=scheduler,
+                         parent_admission_queue_work_ns=parent_queue,
+                         hbf_physical_read_bytes_including_metadata=physical_bytes))
         sources.append(dict(workflow=artifact(run/'workflow.json'),receipts=origins))
     args.out.mkdir(parents=True,exist_ok=False)
     with (args.out/'metrics.csv').open('x',newline='') as f:
@@ -60,7 +77,7 @@ def main():
     write_json(args.out/'manifest.json',dict(sources=sources,script=artifact(Path(__file__)),
                classification='Derived from archived simulator receipts',
                mean='sum parent latency work / total parent read count, not unweighted batch means',
-               p95='Unsupported from these aggregate archives: per-request distribution not retained',
+               p95='Nearest rank ceil(.95*N) of finish-arrival only if every Decode HBF parent has arrival observation; otherwise null. Every observed batch reconciled with native latency sum.',
                read_active_bandwidth='bytes / sum per-batch HBF parent active spans; gaps between batches excluded; B/ns equals GB/s',
                decode_window_bandwidth='bytes / sum decode batch durations; includes modeled compute and all other service',
                scheduler_wait='sum native HBF stage scheduler waiting work; not parent admission wait and not GPU stall',

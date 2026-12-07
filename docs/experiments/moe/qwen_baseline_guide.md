@@ -263,3 +263,38 @@ MPLCONFIGDIR=/tmp/hbfsim-mpl python3 reports/moe/phase_validation_plot.py \
   --ties out/你命名的-phase-ties --support out/你命名的-phase-support \
   --labels out/你命名的-phase-labels --out out/你命名的-phase-figures
 ```
+
+## 原始目标补充实验：布局、物理竞争与候选成本
+
+三臂布局矩阵：固定3条评估请求，另一条固定请求的Prefill训练共激活布局，16层/128步/8GiB。
+配置与命令启动前归档，并保存runtime_source.zip；`--observe-hbf-batch '*'`记录每条HBF父读取的arrival/start/finish。
+需要已声明analysis依赖（numpy；绘图另需matplotlib），ServeLoop只读复用。运行须使用新输出路径。
+
+```bash
+python3 workloads/moe/qwen/layout_sweep.py \
+  --config configs/experiments/qwen_layout_affinity_controls.json \
+  --out out/你自己命名的-layout-matrix
+python3 reports/moe/qwen_layout_audit.py out/你自己命名的-layout-matrix \
+  --batch 16 --out out/你自己命名的-layout-audit
+# 对matrix.json中的每个run执行：
+python3 reports/moe/qwen_expert_contention.py out/你自己命名的-layout-matrix/algebra-10-default \
+  --batch 16 --out out/你自己命名的-contention/algebra-10-default
+python3 reports/moe/qwen_plane_load.py out/你自己命名的-layout-matrix/algebra-10-default \
+  --out out/你自己命名的-plane/algebra-10-default
+# 全部9个run完成上述归约后：
+python3 reports/moe/qwen_layout_pair_impact.py out/你自己命名的-layout-matrix \
+  --audit out/你自己命名的-layout-audit --contention out/你自己命名的-contention \
+  --out out/你自己命名的-pair-impact
+python3 reports/moe/qwen_prefetch_feasibility.py --out out/你自己命名的-prefetch-cost
+python3 reports/moe/hotspot_window_drift.py --out out/你自己命名的-window-drift
+python3 reports/moe/qwen_hbf_impact_figures.py \
+  --audit out/你自己命名的-layout-audit --planes out/你自己命名的-plane \
+  --prefetch out/你自己命名的-prefetch-cost --windows out/你自己命名的-window-drift \
+  --out out/你自己命名的-figures
+```
+
+既有结果：`out/moe-layout-affinity-controls-20261207/`、`out/moe-layout-affinity-audit-20261207/`、
+`out/moe-layout-pair-impact-20261207/`、`out/moe-prefetch-feasibility-verified-20261207/`、`out/moe-hotspot-window-drift-20261207/`。
+布局审计严格核对逐批DAG、缓存状态、非专家地址、专家extent集合；实际user array页事件逐事务/Plane核验映射。
+P95采用父请求finish−arrival的nearest-rank定义，缺arrival的旧观察不补造P95。
+离线候选成本依赖既有锁定selection和独立复用距离基线；不是原生预取或及时性实验。

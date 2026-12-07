@@ -1,0 +1,38 @@
+{
+  "purpose": "H1/P3 default/interleaved/prefill-affinity static address contrasts; parent arrival latency and late Decode16 resource events",
+  "requests": [
+    {
+      "name": "algebra-10",
+      "task": "mmlu/abstract_algebra",
+      "id": "10",
+      "profile_id": "0"
+    },
+    {
+      "name": "security-1481",
+      "task": "mmlu/computer_security",
+      "id": "1481",
+      "profile_id": "1471"
+    },
+    {
+      "name": "code-10",
+      "task": "livecodebench/execution",
+      "id": "10",
+      "profile_id": "0"
+    }
+  ],
+  "layers": 16,
+  "decode_steps": 128,
+  "cache_bytes": 8589934592,
+  "chunk_bytes": 1048576,
+  "layouts": [
+    "default",
+    "expert-interleaved",
+    "prefill-affinity"
+  ],
+  "workers": 3,
+  "observed_batch": "*",
+  "selection": "Evaluation fixed offset10/task; training fixed offset0/task. Affinity uses training Prefill only, no evaluation route/decode outcomes. Three cases mechanism probes, not representative population.",
+  "controls": "same object identities/sizes, exact equal-sized expert extent set, nonexpert backing unchanged, same HBM cache slots/LRU and route/canonical DAG; only expert HBF address assignment changes",
+  "limitations": "Static same-layer equal-extent assignment minimizes a prefill-weighted plane-page overlap proxy greedily. No scheduling/critical-path objective or optimality guarantee. Native positive/negative/zero outcomes all retained.",
+  "resource_batch": "16"
+}

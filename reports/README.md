@@ -114,3 +114,9 @@ host roundtrip cost.
 | `moe/phase_validation_plot.py` | Phase support and hotset tie range diagnostics with post-hoc masks explicitly labeled. |
 | `moe/phase_label_sensitivity.py` | Random phase labels on original transition/pair records with actual phase lengths; descriptive reference, no calibrated p-value. |
 | `moe/conditional_fold_sensitivity.py` | Ten fixed random training partitions and architecture-defined representative layers; all seeds retained, no selection. |
+
+| `moe/hotspot_window_drift.py` | Complete 32-token hotspot windows against pool-preserving full-set shuffle controls. |
+| `moe/qwen_layout_audit.py` | Verify address-only contrasts, native page/resource mapping and parent latency distributions. |
+| `moe/qwen_layout_pair_impact.py` | Join same-token coactivation, cache-filtered physical sharing and wait/service overlaps. |
+| `moe/qwen_prefetch_feasibility.py` | Prefill candidate bytes, finite-capacity LRU displacement and extra backing reads; no deadline claims. |
+| `moe/qwen_hbf_impact_figures.py` | Export audited layout/resource/candidate-cost bars and window-drift heatmap. |

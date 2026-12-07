@@ -1,0 +1,13 @@
+{
+  "purpose": "Original H1/P3 address-only default vs cross-layer expert-interleaved layout control; no new cache algorithm",
+  "requests": [
+    {"name":"algebra-10","task":"mmlu/abstract_algebra","id":"10"},
+    {"name":"security-1481","task":"mmlu/computer_security","id":"1481"},
+    {"name":"code-10","task":"livecodebench/execution","id":"10"}
+  ],
+  "layers":16,"decode_steps":128,"cache_bytes":8589934592,"chunk_bytes":1048576,
+  "layouts":["default","expert-interleaved"],"workers":3,"observed_batch":"1",
+  "selection":"fixed offset10/task before16layer layout outcomes; two-layer algebra probe is implementation gate only, not population result",
+  "controls":"same object identities/sizes, exact equal-sized expert extent set, nonexpert backing unchanged, same HBM cache slots/LRU and route/canonical DAG; only expert HBF address assignment changes",
+  "limitations":"interleaving is topology-independent address permutation; existing page striping may already balance planes. Negative/zero outcomes retained; no claim of coactivation-aware optimal placement"
+}

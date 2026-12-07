@@ -18,10 +18,27 @@ from reports.moe.phase_label_sensitivity import relabel_pairs
 from reports.moe.conditional_fold_sensitivity import fold_assignments
 from reports.moe.phase_window_reliability import split_actual_pairs
 from reports.moe.native_source_audit import main as audit_native_sources
+from reports.moe.hotspot_window_drift import token_orders,overlap as window_overlap
 
 
 @unittest.skipUnless(find_spec('numpy'),'requires declared numpy analysis extra')
 class ResearchControlTests(unittest.TestCase):
+    def test_window_shuffle_preserves_compared_pool_and_partial_tail(self):
+        for count in (14,32,33,103,128):
+            orders=token_orders(count);complete=count//32*32
+            for order in orders.values():
+                self.assertEqual(sorted(order[:complete]),list(range(complete)))
+                self.assertEqual(order[complete:],list(range(complete,count)))
+                self.assertEqual(sorted(order),list(range(count)))
+        from itertools import combinations
+        a,b=[2,0,0,0],[0,2,0,0]
+        actual=window_overlap(a,b,3)
+        choices_a=[{0}|set(c) for c in combinations((1,2,3),2)]
+        choices_b=[{1}|set(c) for c in combinations((0,2,3),2)]
+        expected=sum(len(x&y)/3 for x in choices_a for y in choices_b)/9
+        self.assertAlmostEqual(actual['overlap_independent_random_ties'],expected)
+
+
     def test_pair_training_tie_mass_bounds_and_expectation_are_exact(self):
         import numpy as np
         from itertools import combinations

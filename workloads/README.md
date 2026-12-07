@@ -141,3 +141,7 @@ these timings cannot be presented as full Qwen TPOT.
 | `moe/analysis/reuse_distance.py` | Exact chunk LRU stack distance, independent of cache capacity and timing. |
 | `moe/qwen/cache_partition.py` | Fixed-budget expert/non-expert partition using existing native cache fills. |
 | `moe/qwen/partition_sweep.py` | Execute a fixed-budget role-partition matrix with archived exact commands. |
+
+| `moe/qwen/layout_control.py` | Equal-extent expert address interventions with separate-request Prefill affinity training. |
+| `moe/qwen/layout_sweep.py` | Locked native layout matrix with commands and runtime source/binary archive. |
+| `moe/qwen/physical_layout.py` | Dense zero-origin image plane projection, valid only before HBF writes/remapping. |
