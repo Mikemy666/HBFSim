@@ -287,8 +287,10 @@ WEAR_SNAPSHOT <id>         CRASH <id>            QUIT
   resolvable when it is listed.
 - `completions=0`: omit the per-transaction completion records (and their
   digest) from the receipt; aggregate timing and device deltas are unchanged.
-- `observe=<ids>`: return `observed_timings` with native `id`, `start_ns` and
+- `observe=<ids>`: return `observed_timings` with native `id`, `arrival_ns`, `start_ns` and
   `finish_ns` for only these DAG nodes, including compute barriers.
+  Parent read latency is `finish_ns - arrival_ns`; `finish_ns - start_ns`
+  excludes controller admission queueing. Barriers have arrival equal to start.
   IDs must be unique and local to the batch. This neither changes the frontier
   nor retains dependencies. Tiered writeback uses these observations with
   `completions=0`; full memory completions remain available for diagnostics.

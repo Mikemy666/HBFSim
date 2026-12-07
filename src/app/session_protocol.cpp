@@ -1769,7 +1769,8 @@ void write_session_batch_result(
         if (i) output << ',';
         const auto& row = result.observed_timings[i];
         output << "{\"id\":\"" << json_escape(row.id) << "\",\"start_ns\":"
-               << row.start_ns << ",\"finish_ns\":" << row.finish_ns << '}';
+               << row.start_ns << ",\"finish_ns\":" << row.finish_ns
+               << ",\"arrival_ns\":" << row.arrival_ns << '}';
     }
     output << "],\"device_delta\":";
     write_session_device_accounting(

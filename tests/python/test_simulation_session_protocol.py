@@ -130,6 +130,19 @@ class SessionProtocolTests(unittest.TestCase):
             with self.assertRaises(TransactionProtocolError):
                 TransactionBatch(1, graph, observe=ids)
 
+    def test_observed_arrival_matches_full_completion_including_queue(self):
+        graph=tuple(hbm_read(str(i), addr=0) for i in range(16))
+        with self._session() as session:
+            result=session.submit(TransactionBatch(0,graph,completions=True,
+                                                    observe=tuple(tx.id for tx in graph)))
+        complete={r['id']:r for r in result['transaction_completions']}
+        for row in result['observed_timings']:
+            for key in ('arrival_ns','start_ns','finish_ns'):
+                self.assertEqual(row[key],complete[row['id']][key])
+            self.assertLessEqual(row['arrival_ns'],row['start_ns'])
+            self.assertLessEqual(row['start_ns'],row['finish_ns'])
+        self.assertTrue(any(r['arrival_ns']<r['start_ns'] for r in result['observed_timings']))
+
     def _session(self, *, external: bool = False) -> SimulationSession:
         overlays = (BASE_CONFIG, MINI_OVERLAY) + (
             (NVME_OVERLAY,) if external else ()

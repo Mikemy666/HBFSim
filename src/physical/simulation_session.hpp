@@ -170,6 +170,9 @@ struct SimulationBatchResult {
         std::string id;
         double start_ns = 0.0;
         double finish_ns = 0.0;
+        // Device arrival precedes controller admission; start_ns alone omits
+        // that queue and cannot define end-to-end parent read latency.
+        double arrival_ns = 0.0;
     };
     std::string batch_id;
     std::size_t sequence = 0;

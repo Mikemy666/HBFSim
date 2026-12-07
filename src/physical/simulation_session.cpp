@@ -1396,12 +1396,13 @@ SimulationBatchResult SimulationSession::run_batch(
         result.completions.reserve(transactions.size());
     }
     for (const auto& id : options.observe) result.observed_timings.push_back({id});
-    const auto observe_timing = [&](std::size_t index, double start, double finish) {
+    const auto observe_timing = [&](std::size_t index, double arrival, double start, double finish) {
         if (observed_slot.empty()) return;
         const auto slot = observed_slot[index];
         if (slot != transactions.size()) {
             result.observed_timings[slot].start_ns = start;
             result.observed_timings[slot].finish_ns = finish;
+            result.observed_timings[slot].arrival_ns = arrival;
         }
     };
     std::vector<double> local_finish(
@@ -1448,7 +1449,7 @@ SimulationBatchResult SimulationSession::run_batch(
         if (resource_trace_active_ && completion.tier == Tier::HBF)
             config_.hbf_resource_sink(result.batch_id, completion);
         const auto finish_ns = completion.finish_ns;
-        observe_timing(index, completion.start_ns, finish_ns);
+        observe_timing(index, completion.arrival_ns, completion.start_ns, finish_ns);
         if (options.record_completions) {
             result.completions.push_back(std::move(completion));
         }
@@ -1543,7 +1544,7 @@ SimulationBatchResult SimulationSession::run_batch(
             if (transaction.target == SimulationTarget::Barrier) {
                 ++result.barriers;
                 finish_ns += transaction.duration_ns;
-                observe_timing(index, ready_ns, finish_ns);
+                observe_timing(index, ready_ns, ready_ns, finish_ns);
                 finish_node(index, finish_ns);
             } else if (transaction.target == SimulationTarget::Peer) {
                 ++result.memory_transactions;

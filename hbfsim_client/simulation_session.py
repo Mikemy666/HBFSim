@@ -2167,12 +2167,13 @@ class SimulationSession:
         observed_ids = set(observe)
         observed_inputs = {tx.id: tx for tx in transactions if tx.id in observed_ids} if observed_ids else {}
         for identifier, row in zip(observe, observed, strict=True):
-            if not isinstance(row, Mapping) or set(row) != {"id", "start_ns", "finish_ns"} or row['id'] != identifier:
+            if not isinstance(row, Mapping) or set(row) != {"id", "arrival_ns", "start_ns", "finish_ns"} or row['id'] != identifier:
                 raise SimulationSessionError("native timing observation IDs/schema differ from request")
+            arrival = _finite_nonnegative(row['arrival_ns'], "observed arrival")
             start = _finite_nonnegative(row['start_ns'], "observed start")
             finish = _finite_nonnegative(row['finish_ns'], "observed finish")
-            if (start < numeric['batch_origin_ns'] + observed_inputs[identifier].issue_ns
-                    or finish < start or finish > numeric['finish_ns'] + 1e-6):
+            if (arrival < numeric['batch_origin_ns'] + observed_inputs[identifier].issue_ns
+                    or start < arrival or finish < start or finish > numeric['finish_ns'] + 1e-6):
                 raise SimulationSessionError("native timing observation violates batch timing")
         self._last_finish_ns = numeric["blocking_finish_ns"]
         self._issued_work_frontier_ns = max(
