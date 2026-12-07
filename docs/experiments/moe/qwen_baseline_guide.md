@@ -1,7 +1,7 @@
 # Qwen MoE 基线使用说明
 
 > Status: Experimental
-> Last reviewed: 2026-12-06
+> Last reviewed: 2026-12-07
 
 > 更新日期：2026-12-06。目标是验证真实专家路由已接入 HBFSim；当前结果不是完整模型的实测推理性能。
 
@@ -63,7 +63,7 @@ python3 reports/moe/qwen_cache_audit.py out/你自己命名的-16l32d \
 ## 画像与 HBF 对照入口
 
 结果、指标定义和适用边界统一见[实验报告](../experiment_moe_patterns_hbf.md)，
-多模型样本及待办见[统计契约](../../temp/patterns_replication_contract.md)。
+多模型样本、指标定义与结论范围见[实验报告](../experiment_moe_patterns_hbf.md)，当前待办见[临时todo](../../temp/组会todo.md)。
 
 每次运行使用新的输出目录。历史程序哈希变化时，不修改旧workflow绕过校验。
 
@@ -230,3 +230,34 @@ python3 reports/moe/qwen_cache_partition_compare.py out/你命名的-partition-e
 `pair_chain_sensitivity.py --out 新目录`检查有限随机链长度/种子，
 `phase_window_reliability.py --out 新目录`检查同长度时间/随机分窗。
 这些入口均保留请求边界，不把随机种子或Token当作额外请求；结果不能替代原生时延实验。
+
+## 阶段研究的统计收尾（不开发优化策略）
+
+以下入口只读取固定路由/统计归档，不修改ServeLoop、HBF模型或缓存策略。每次选择新的输出目录。
+
+```bash
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 reports/moe/conditional_crossfit.py --out out/你命名的-conditional-crossfit
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 reports/moe/pair_rank_stability.py --out out/你命名的-pair-ranks
+python3 reports/moe/request_subset_stability.py --out out/你命名的-subset-check
+python3 reports/moe/conditional_fold_sensitivity.py --out out/你命名的-folds
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 reports/moe/phase_support_sensitivity.py --out out/你命名的-phase-support
+python3 reports/moe/phase_hotset_ties.py --out out/你命名的-phase-ties
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 reports/moe/phase_label_sensitivity.py --out out/你命名的-phase-labels
+```
+
+默认锁定清单为`out/moe-four-model-temporal-order-20261206/manifest.json`；可用`--selection`明确指定同契约清单。
+`pair_rank_stability.py`读取既有三模型Top8、首/中/末层的NPZ请求计数，Llama Top1不进入pair统计。
+`request_subset_stability.py`读取既有逐请求CSV，不重新采Token；其随机子集范围仅描述固定池，不证明样本充分性。
+`phase_hotset_ties.py`输出最低ID并列规则、独立随机并列期望、精确可达上下界；上下界不是置信区间。
+`phase_support_sensitivity.py`保留共同观察源行下全部/并集/交集目标单元的相关；交集使用两阶段信息，不能替代主估计。
+
+绘图使用已声明分析依赖环境：
+
+```bash
+MPLCONFIGDIR=/tmp/hbfsim-mpl python3 reports/moe/research_validation_plot.py \
+  --conditional out/你命名的-conditional-crossfit --pairs out/你命名的-pair-ranks \
+  --subsets out/你命名的-subset-check --folds out/你命名的-folds --out out/你命名的-validation-figures
+MPLCONFIGDIR=/tmp/hbfsim-mpl python3 reports/moe/phase_validation_plot.py \
+  --ties out/你命名的-phase-ties --support out/你命名的-phase-support \
+  --labels out/你命名的-phase-labels --out out/你命名的-phase-figures
+```

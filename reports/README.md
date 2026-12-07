@@ -105,3 +105,12 @@ host roundtrip cost.
 | `moe/depth_capacity_sensitivity.py` | Fixed held-out9 depth32 logical reuse-distance capacity diagnostic. |
 | `moe/depth_capacity_results.py` | Join depth32 native audits and exact logical counters, keeping single-request timing scope explicit. |
 | `moe/depth_capacity_plot.py` | Logical depth/capacity bars and single-request native timing, with populations explicitly separated. |
+| `moe/conditional_crossfit.py` | Crossfit source/target conditional ranks versus same-budget target popularity on independent requests. |
+| `moe/pair_rank_stability.py` | Exact leave-one-request-out pair influence and pair ranks tested on other requests. |
+| `moe/request_subset_stability.py` | Random-subset and fixed-prefix sensitivity within the recorded pool, without claiming sample sufficiency. |
+| `moe/research_validation_plot.py` | Conditional/pair held-out diagnostics and fixed-pool subset distributions. |
+| `moe/phase_support_sensitivity.py` | Stage support overlap and conditional/joint rank sensitivity with all/union/intersection target masks. |
+| `moe/phase_hotset_ties.py` | Exact attainable phase hotset-overlap bounds and independent tie-choice expectation, retaining zero-count slots. |
+| `moe/phase_validation_plot.py` | Phase support and hotset tie range diagnostics with post-hoc masks explicitly labeled. |
+| `moe/phase_label_sensitivity.py` | Random phase labels on original transition/pair records with actual phase lengths; descriptive reference, no calibrated p-value. |
+| `moe/conditional_fold_sensitivity.py` | Ten fixed random training partitions and architecture-defined representative layers; all seeds retained, no selection. |
