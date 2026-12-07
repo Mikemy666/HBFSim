@@ -250,6 +250,8 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python3 reports/moe/phase_label_sensiti
 `request_subset_stability.py`读取既有逐请求CSV，不重新采Token；其随机子集范围仅描述固定池，不证明样本充分性。
 `phase_hotset_ties.py`输出最低ID并列规则、独立随机并列期望、精确可达上下界；上下界不是置信区间。
 `phase_support_sensitivity.py`保留共同观察源行下全部/并集/交集目标单元的相关；交集使用两阶段信息，不能替代主估计。
+`pair_request_bootstrap.py --draws 5000 --out 新目录`提高请求重采样端点精度；`pair_bootstrap_plot.py 结果目录`从CSV读取实际draw数，拒绝混合draw数。
+增加重采样次数不解决非线性排名区间偏差，不声明覆盖校准。
 
 绘图使用已声明分析依赖环境：
 

@@ -16,6 +16,9 @@ def main():
     import matplotlib.pyplot as plt
     from matplotlib.ticker import PercentFormatter
     with (args.results/'by_layer.csv').open() as f:rows=list(csv.DictReader(f))
+    draws={int(r['bootstrap_draws']) for r in rows}
+    if len(draws)!=1:raise ValueError('mixed bootstrap draw counts')
+    draw_count=draws.pop()
     models=list(dict.fromkeys(r['model'] for r in rows));tasks=['mmlu/abstract_algebra','mmlu/computer_security','livecodebench/execution'];labels=['Algebra','Security','Code']
     fig,axes=plt.subplots(1,len(models),figsize=(4.5*len(models),4),sharey=True,constrained_layout=True)
     for ax,model in zip(axes,models):
@@ -36,7 +39,7 @@ def main():
     fig.suptitle('Nonlinear pair concentration: request-resampling sensitivity, not calibrated CIs\nBars = observed excess; black endpoints = bootstrap percentiles, may exclude estimate; finite-chain control fixed',fontsize=11)
     fig.savefig(args.results/'fig_pair_request_bootstrap_bars.png',dpi=180);plt.close(fig)
     write_json(args.results/'plot_manifest.json',dict(script=artifact(Path(__file__)),input=artifact(args.results/'completed.json'),
-        intervals='500-draw request bootstrap, pointwise; fixed randomized control per request; not RNG-chain uncertainty or all-layer simultaneous bounds',
+        intervals=f'{draw_count}-draw request bootstrap, pointwise; fixed randomized control per request; not RNG-chain uncertainty or all-layer simultaneous bounds',
         representatives='first/middle/last routed layer; no result-based selection'))
 
 

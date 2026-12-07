@@ -80,7 +80,7 @@ def main():
         seed=20261206,representatives='first/middle/last routed physical layer per model; fixed by architecture, not concentration',
         resampling='entire request multiplicities, same weights for real and null; all actual lengths retained; nonlinear top10 concentration recomputed AFTER count pooling',
         null='Curveball 20T trades, seed1 identity matches prior pair experiment; each request/layer margins and Top-k preserved; finite-chain control, not proven mixed',
-        limits='intervals conditional on one fixed randomized control per request; no random-chain Monte Carlo uncertainty or simultaneous layer inference; 500 draws gives limited interval endpoint precision; fixed IDs not random task sample; empirical bootstrap can bias nonlinear rank concentration, so percentile AND basic intervals/bias are reported, neither asserted calibrated coverage'))
+        limits=f'intervals conditional on one fixed randomized control per request; no random-chain Monte Carlo uncertainty or simultaneous layer inference; {args.draws} draws have finite interval endpoint precision; fixed IDs not random task sample; empirical bootstrap can bias nonlinear rank concentration, so percentile AND basic intervals/bias are reported, neither asserted calibrated coverage'))
     rows=[]
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         for records in pool.map(bootstrap_group,jobs):rows.extend(records)
